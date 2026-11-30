@@ -1,0 +1,46 @@
+# XcodeGen-projekt (der committes ingen .xcodeproj): `xcodegen` i ios/ laver Peek.xcodeproj.
+name: Peek
+options:
+  bundleIdPrefix: dk.thyxo
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+targets:
+  Peek:
+    type: application
+    platform: iOS
+    sources:
+      - path: Peek
+    info:
+      path: Peek/Info.plist
+      properties:
+        CFBundleDisplayName: Peek
+        CFBundleName: Peek
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: da
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {}
+        UIRequiresFullScreen: true
+        UIStatusBarHidden: false
+        UIStatusBarStyle: UIStatusBarStyleLightContent
+        UIUserInterfaceStyle: Dark
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dk.thyxo.peek
+        PRODUCT_NAME: Peek
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: NO
+        ENABLE_PREVIEWS: NO
+        SWIFT_STRICT_CONCURRENCY: minimal
+        DEVELOPMENT_TEAM: ""
+        CODE_SIGN_STYLE: Manual

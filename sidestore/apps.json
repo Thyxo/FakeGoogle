@@ -1,0 +1,29 @@
+{
+  "name": "Peek",
+  "identifier": "dk.thyxo.peek.source",
+  "subtitle": "Peek og inject til Fake Google",
+  "iconURL": "https://raw.githubusercontent.com/Thyxo/FakeGoogle/main/icons/icon-512.png",
+  "website": "https://github.com/Thyxo/FakeGoogle",
+  "apps": [
+    {
+      "name": "Peek",
+      "bundleIdentifier": "dk.thyxo.peek",
+      "developerName": "Thyxo",
+      "subtitle": "FakeGoogle",
+      "localizedDescription": "Magikerens app til Fake Google: se live hvad tilskueren søger på (med haptik), og send ord til tilskuerens telefon med tekst, liste eller swipes i lommen.",
+      "iconURL": "https://raw.githubusercontent.com/Thyxo/FakeGoogle/main/icons/icon-512.png",
+      "tintColor": "8AB4F8",
+      "category": "utilities",
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      },
+      "versions": [],
+      "version": "0.0.0",
+      "versionDate": "2026-11-30T00:00:00Z",
+      "downloadURL": "",
+      "size": 0
+    }
+  ],
+  "news": []
+}

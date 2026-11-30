@@ -43,6 +43,22 @@ Efter **matching period** (standard 2 s) uden nye swipes slås sekvensen op og s
 
 Egne lister laves under **Presets** (kopiér en indbygget, eller "+ Ny", "20-liste…" ud fra 20 navne). Gemmes i browseren; eksport/import som JSON.
 
+## Peek-appen (iPhone, SideStore)
+Native app med ægte haptik: fanerne **Peek · Send · Swipe · Indstillinger**. Erstatter `peek.html`/`send.html` til shows.
+Installér: SideStore → Sources → + → `https://raw.githubusercontent.com/Thyxo/FakeGoogle/main/sidestore/apps.json` → Peek.
+
+| Hændelse | Haptik |
+|---|---|
+| Swipe registreret | let × 1 (kan slås fra) |
+| Inject sendt | medium × 1 |
+| Inject modtaget | medium × 2 |
+| Ny søgning fra tilskuer | kraftig × 2 (300 ms) |
+| Ingen match / fejl | fejl-mønster |
+
+Valgfrit: oplæsning med dansk stemme (AirPod i øret), "stav ordet", lokal notifikation. Indstillinger viser en QR-kode til tilskuer-URL'en.
+
+**Begrænsninger (iOS):** Haptik virker kun med appen i forgrunden. Hold Peek eller Swipe åben (skærmen slukker ikke) og brug **Skjul**/sort swipe-skærm. Når appen er i baggrunden eller telefonen låst, stopper netværket: brug ntfy-notifikationer (samme emne som `config.js → ntfy`). Ingen push (SideStore giver ikke det entitlement), ingen Apple Watch-app. SideStore-signeringen udløber efter 7 dage og fornyes af SideStore.
+
 ## Hvad sendes (felter i rummet)
 `POST {relay}/r/{rum}` (JSON som `text/plain`, felter merges, `null` sletter) · `GET {relay}/r/{rum}` · `GET {relay}/r/{rum}/events` (SSE)
 - `google: { q, at, via }` – tilskuerens endelige søgning
@@ -65,3 +81,4 @@ Valgfrit: ntfy-emne og Discord-webhook i `config.js`.
 - `list.html` – printbar nummereret liste (`?preset=byer`)
 - `peek.html` – din peek-skærm (live via Server-Sent Events)
 - `config.js` – relay, rum, inject, defaultMode, ntfy, Discord, avatar, historik
+- `ios/` – Peek-appen (XcodeGen, SwiftUI). `sidestore/apps.json` opdateres af CI

@@ -1,0 +1,40 @@
+# CLAUDE.md
+
+**Fake Google + Peek**: en falsk Google-forside (web) som tilskueren søger på, og magikerens egne værktøjer: peek (se søgningen live) og inject (send et ord, så tilskuerens side springer til ægte Google). Dansk UI. Se README.md.
+
+Basis og fælles regler: https://github.com/Thyxo/Thyxo (guides/magi.md, guides/webapps.md, guides/iphone-apps.md).
+
+## Byg og udgiv
+
+- Web: statisk, ingen build. Lokalt: `python3 -m http.server 8000`. Push til `main` udgiver på Vercel (https://soeg.vercel.app).
+- iOS (Peek): `cd ios && xcodegen generate`. Test: `swiftc ios/Peek/Model/*.swift ios/Tests/main.swift -o /tmp/t && /tmp/t`. CI (`.github/workflows/ios.yml`, kun ved ændringer i `ios/**`) bygger IPA → Release → `sidestore/apps.json`. **Hent `main` før du pusher** (CI committer selv). Hæv `MARKETING_VERSION` i `ios/project.yml` ved større ændringer.
+- SideStore-source: `https://raw.githubusercontent.com/Thyxo/FakeGoogle/main/sidestore/apps.json`
+
+## Arkitektur
+
+- `index.html` – den falske Google-side. Sender `google`/`googleLive`, lytter efter `inject` (SSE + polling-fallback + tjek ved `visibilitychange`) og laver `location.replace` til ægte Google. Søgetyper: faner, `?m=`, hold 600 ms på logoet.
+- `send.html` + `presets.js` + `list.html` – web-sender (THUMP, hurtig-liste, swipe-pad, preset-editor).
+- `peek.html` – web-peek.
+- `config.js` – relay, rum, inject, defaultMode, ntfy, Discord.
+- `ios/Peek/Model/` – ren Swift (kun Foundation): `SSEParser`, `RelayState` + `EventDiff`, `SwipeDecoder`, `Presets`, `InjectID`. Testes i `ios/Tests/main.swift`.
+- `ios/Peek/App/` – `AppState` (indstillinger i UserDefaults, peek/inject-logik), `RelayClient` (URLSession.bytes, backoff), `Haptics`, `Speech`, `Notifier`.
+- `ios/Peek/Views/` – faner Peek · Send · Swipe · Indstillinger, preset-editor.
+
+## Relay-kontrakt (delt med Mosaik, Bio, Noter+ m.fl.)
+
+`POST {relay}/r/{rum}` (JSON som text/plain, top-level felter merges, `null` sletter) · `GET {relay}/r/{rum}` · `GET {relay}/r/{rum}/events` (SSE, `{rev, state}`, state sendes ved connect).
+Felter: `google {q,at,via}`, `googleLive {q,at,done?}`, `inject {id,q,mode?,at}`, `injectAck {id,at}`. **Ændr aldrig eksisterende felter – tilføj kun.**
+
+## Hemmelig styring
+
+- index.html: hold 600 ms på Google-logoet → web → billeder → maps → YouTube (2 px streg blinker under logoet).
+- Swipe-pad (web og app): dobbelttryk øverst til venstre (80×80) lukker. Peek "Skjul" lukkes på samme måde.
+
+## Nemme at ødelægge
+
+- `index.html` skal se ud præcis som i dag: ingen synlige nye elementer for tilskueren. Brug `location.replace`, aldrig `href =`.
+- Inject må kun fyre, hvis det er nyt: `at > loadedAt` eller et andet id end det, der lå i rummet ved første state. Håndterede id'er gemmes i sessionStorage (`fg_inj_done`), så bfcache/tilbage ikke fyrer igen.
+- SSE i Swift: `URLSession.bytes(...).lines` springer tomme linjer over, og de er dispatch-signalet. Derfor læses byte for byte.
+- `EventDiff`: søgnings-haptik kun når `google.at` er ændret og nyere end appstart, så reconnect ikke giver dobbelt-haptik.
+- Swipe-koder (kort, planeter, 20-liste) er ens i `presets.js` og `Presets.swift`. Ret begge.
+- Ikonet genereres ikke. `icons/icon-512.png` og `AppIcon.appiconset/icon-1024.png` leveres af ejeren.
