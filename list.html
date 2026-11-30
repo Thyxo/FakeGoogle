@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Liste</title>
+<style>
+  body { margin: 0; padding: 24px 16px; font-family: Georgia, "Times New Roman", serif; background: #fff; color: #111; }
+  h1 { font-size: 22px; margin: 0 0 16px; }
+  ol { list-style: none; padding: 0; margin: 0; columns: 2; column-gap: 24px; }
+  li { display: flex; gap: 10px; padding: 6px 0; border-bottom: 1px solid #ddd; break-inside: avoid; font-size: 17px; }
+  .n { min-width: 2.4em; font-weight: bold; text-align: right; }
+  .s { margin-left: auto; color: #999; font: 12px ui-monospace, monospace; }
+  .hide-seq .s { display: none; }
+  .tools { margin-top: 20px; font: 14px system-ui, sans-serif; }
+  @media (max-width: 380px) { ol { columns: 1; } }
+  @media print { .tools { display: none; } body { padding: 0; } }
+</style>
+<script src="presets.js"></script>
+</head>
+<body>
+<h1 id="t"></h1>
+<ol id="l"></ol>
+<div class="tools"><label><input type="checkbox" id="seq"> Vis swipe-koder</label> · <a href="#" onclick="print();return false">Print</a></div>
+<script>
+(() => {
+  const P = window.FG_PRESETS;
+  const id = new URLSearchParams(location.search).get('preset') || 'byer';
+  const p = P.get(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  if (!p) { document.getElementById('t').textContent = 'Ukendt liste'; return; }
+  document.title = p.name;
+  document.getElementById('t').textContent = p.name;
+  const toNum = (s) => s.replace(/U/g, '1').replace(/R/g, '2').replace(/D/g, '3').replace(/L/g, '4');
+  document.getElementById('l').innerHTML = p.items.map((it) =>
+    `<li><span class="n">${it.n || toNum(it.seq)}.</span><span>${esc(it.value)}</span><span class="s">${esc(it.seq)}</span></li>`).join('');
+  const cb = document.getElementById('seq');
+  document.body.classList.add('hide-seq');
+  cb.onchange = () => document.body.classList.toggle('hide-seq', !cb.checked);
+})();
+</script>
+</body>
+</html>

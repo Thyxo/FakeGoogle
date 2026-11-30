@@ -45,7 +45,11 @@
            height: 36px; padding: 0 16px; border-radius: 18px; margin-left: 4px; }
 
   main { flex: 1; }
-  .logo { display: block; width: 160px; height: 54px; margin: 38px auto 28px; object-fit: contain; }
+  .logo { display: block; width: 160px; height: 54px; margin: 38px auto 28px; object-fit: contain;
+          -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .logo-wrap { position: relative; }
+  #mi { position: absolute; left: 50%; bottom: -6px; width: 40px; height: 2px; margin-left: -20px; border-radius: 1px;
+        background: transparent; transition: background .2s; pointer-events: none; }
 
   /* Søgefelt (samme input bruges i begge tilstande) */
   form { margin: 0 16px; }
@@ -103,7 +107,7 @@
 <body>
 
 <header>
-  <nav class="tabs"><span class="tab on">ALLE</span><span class="tab">BILLEDER</span></nav>
+  <nav class="tabs" id="tabs"><span class="tab on" data-m="web">ALLE</span><span class="tab" data-m="images">BILLEDER</span></nav>
   <div class="icons" id="icons">
     <button class="ib" id="bell" hidden aria-label="Notifikationer">
       <svg width="24" height="24" viewBox="0 0 24 24"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2zm-2 1H8v-6c0-2.48 1.51-4.5 4-4.5s4 2.02 4 4.5v6z"/></svg>
@@ -117,7 +121,7 @@
 </header>
 
 <main>
-  <img class="logo" src="img/logo-light.png" alt="Google">
+  <div class="logo-wrap"><img class="logo" id="logo" src="img/logo-light.png" alt="Google" draggable="false"><i id="mi"></i></div>
 
   <form id="f" action="https://www.google.com/search" method="get" role="search" autocomplete="off">
     <div class="box">
@@ -163,16 +167,23 @@
 
 <script>
 (() => {
-  const C = Object.assign({ relay: '', room: 'magi', live: true, history: [], avatar: null,
-    google: 'https://www.google.com/search?q=' }, window.FG_CONFIG || {});
+  const C = Object.assign({ relay: '', room: 'magi', live: true, history: [], avatar: null, defaultMode: 'web',
+    inject: true, google: 'https://www.google.com/search?q=' }, window.FG_CONFIG || {});
+  const MODES = ['web', 'images', 'maps', 'youtube'];
+  const MCODE = { w: 'web', i: 'images', m: 'maps', y: 'youtube' };
+  let currentMode = MODES.includes(C.defaultMode) ? C.defaultMode : 'web';
 
-  // Rum fra URL (?r=navn) – gemmes for sessionen og fjernes fra adresselinjen.
+  // Rum fra URL (?r=navn) og søgetype (?m=w|i|m|y) – gemmes for sessionen og fjernes fra adresselinjen.
   try {
     const p = new URLSearchParams(location.search);
     const r = p.get('r') || p.get('room');
     if (r) sessionStorage.setItem('fg_room', r);
     const saved = sessionStorage.getItem('fg_room');
     if (saved) C.room = saved;
+    const m = MCODE[p.get('m')] || (MODES.includes(p.get('m')) && p.get('m'));
+    if (m) sessionStorage.setItem('fg_mode', m);
+    const sm = sessionStorage.getItem('fg_mode');
+    if (MODES.includes(sm)) currentMode = sm;
     if (location.search || location.hash) history.replaceState(null, '', location.pathname);
   } catch (e) {}
   C.room = String(C.room).replace(/[^a-zA-Z0-9-]/g, '').toLowerCase() || 'magi';
@@ -227,7 +238,83 @@
     q.value = text;
     sendFinal(text, 'search');
     // Lille pause så beacon når ud, derefter til den ægte Google (replace = tilbage-knap afslører intet).
-    setTimeout(() => location.replace(C.google + encodeURIComponent(text)), 60);
+    setTimeout(() => location.replace(buildUrl(text, currentMode)), 60);
+  }
+
+  // ---------- Søgetyper ----------
+  function buildUrl(text, mode) {
+    text = String(text).trim();
+    if (/^https?:\/\//i.test(text)) return text;
+    const e = encodeURIComponent(text);
+    switch (mode) {
+      case 'images': return 'https://www.google.com/search?tbm=isch&hl=da&q=' + e;
+      case 'maps': return 'https://www.google.com/maps/search/' + e;
+      case 'youtube': return 'https://www.youtube.com/results?search_query=' + e;
+      default: return C.google + e;
+    }
+  }
+  function setMode(m, flash) {
+    currentMode = m;
+    try { sessionStorage.setItem('fg_mode', m); } catch (e) {}
+    document.querySelectorAll('#tabs .tab').forEach((t) => t.classList.toggle('on', t.dataset.m === (m === 'images' ? 'images' : 'web')));
+    if (flash) {
+      const mi = $('mi');
+      mi.style.background = { web: '#8ab4f8', images: '#81c995', maps: '#fdd663', youtube: '#f28b82' }[m];
+      clearTimeout(mi._t); mi._t = setTimeout(() => { mi.style.background = 'transparent'; }, 1000);
+    }
+  }
+  setMode(currentMode, false);
+  $('tabs').addEventListener('click', (e) => { const t = e.target.closest('.tab'); if (t) setMode(t.dataset.m, false); });
+  // Hemmelig gestus: hold på logoet 600 ms → web → billeder → maps → YouTube.
+  (() => {
+    const logo = $('logo'); let t = 0;
+    const cancel = () => clearTimeout(t);
+    logo.addEventListener('contextmenu', (e) => e.preventDefault());
+    logo.addEventListener('pointerdown', () => {
+      cancel();
+      t = setTimeout(() => setMode(MODES[(MODES.indexOf(currentMode) + 1) % MODES.length], true), 600);
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => logo.addEventListener(ev, cancel));
+  })();
+
+  // ---------- Inject: magikeren sender et ord, siden springer til ægte Google ----------
+  const loadedAt = Date.now();
+  let baseId, doneId = '';
+  try { doneId = sessionStorage.getItem('fg_inj_done') || ''; } catch (e) {}
+
+  function checkInject(st) {
+    const inj = st && st.inject;
+    if (baseId === undefined) baseId = inj ? inj.id : null;   // første state vi ser = udgangspunkt
+    if (!inj || !inj.q || gone || inj.id === doneId) return;
+    // Nyt = sendt efter sideload, eller et andet id end det der lå i rummet, da vi kom på.
+    if ((inj.at || 0) > loadedAt || (baseId !== undefined && inj.id !== baseId)) injectGo(inj);
+  }
+  function injectGo(inj) {
+    gone = true; doneId = inj.id;
+    try { sessionStorage.setItem('fg_inj_done', inj.id); } catch (e) {}
+    q.blur();
+    beacon(RELAY, asText({ injectAck: { id: inj.id, at: Date.now() } }));
+    setTimeout(() => location.replace(buildUrl(inj.q, MODES.includes(inj.mode) ? inj.mode : currentMode)), 80);
+  }
+
+  if (RELAY && C.inject !== false && window.EventSource) {
+    let es = null, errors = 0, poll = 0;
+    const onState = (txt) => { try { const d = JSON.parse(txt); checkInject(d.state || {}); } catch (e) {} };
+    const fetchOnce = () => fetch(RELAY, { cache: 'no-store' }).then((r) => r.text()).then(onState).catch(() => {});
+    function startPoll() { if (!poll) poll = setInterval(() => { if (!gone) fetchOnce(); }, 1500); }
+    function openES() {
+      if (gone) return;
+      if (es && es.readyState !== 2) return;
+      es = new EventSource(RELAY + '/events');
+      es.onmessage = (e) => { errors = 0; onState(e.data); };
+      es.onerror = () => { if (++errors >= 3 || es.readyState === 2) { es.close(); startPoll(); } };
+    }
+    openES();
+    // iOS fryser JS, når skærmen er låst. Tjek med det samme, når siden bliver synlig igen.
+    const wake = () => setTimeout(() => { if (document.visibilityState === 'visible' && !gone) { fetchOnce(); openES(); } }, 0);
+    document.addEventListener('visibilitychange', wake);
+    addEventListener('pageshow', wake);
+    addEventListener('focus', wake);
   }
 
   form.addEventListener('submit', (e) => { e.preventDefault(); q.blur(); go(q.value); });

@@ -22,6 +22,12 @@ window.FG_CONFIG = {
   // Søgehistorik der vises, når feltet trykkes. Tom = ingen historik (mest troværdigt på en fremmed telefon).
   history: [],
 
-  // Hvor de sendes hen. q tilføjes automatisk.
+  // Inject: lyt på rummet og spring til ægte Google, når magikeren sender et ord (send.html / Peek-appen).
+  inject: true,
+  // Søgetype når tilskueren selv søger, eller når et inject ikke angiver mode: 'web' | 'images' | 'maps' | 'youtube'.
+  // Kan også sættes med ?m=w|i|m|y eller hemmeligt: hold 600 ms på Google-logoet.
+  defaultMode: 'web',
+
+  // Hvor de sendes hen (web-søgning). q tilføjes automatisk.
   google: 'https://www.google.com/search?client=safari&hl=da-dk&q=',
 };

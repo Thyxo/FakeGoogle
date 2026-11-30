@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Send">
+<title>Send</title>
+<style>
+  :root { color-scheme: dark; --bg: #000; --card: #161616; --line: #2a2a2a; --text: #f2f2f2; --dim: #8a8a8a;
+          --blue: #8ab4f8; --green: #2c6; --yellow: #f5c542; --red: #e55; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, system-ui, sans-serif; }
+  body { min-height: 100dvh; padding: calc(12px + env(safe-area-inset-top)) 16px calc(84px + env(safe-area-inset-bottom)); }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; cursor: pointer; }
+  button:active { opacity: .7; }
+  input, select, textarea { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; width: 100%; outline: 0; }
+  input:focus, textarea:focus, select:focus { border-color: #555; }
+  h2 { font-size: 13px; font-weight: 600; color: var(--dim); text-transform: uppercase; letter-spacing: .6px; margin: 22px 0 8px; }
+  .bar { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--dim); }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--red); margin-right: 6px; }
+  .dot.on { background: var(--green); }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .grow { flex: 1; min-width: 0; }
+
+  /* Send */
+  #q { font-size: 22px; padding: 14px; }
+  #thump { width: 100%; margin-top: 10px; padding: 18px; font-size: 22px; font-weight: 800; letter-spacing: 2px;
+           background: var(--blue); color: #000; border: 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { padding: 8px 12px; border-radius: 18px; font-size: 14px; }
+  .chip.on { background: var(--text); color: #000; border-color: var(--text); }
+  #status { min-height: 26px; margin-top: 12px; font-size: 18px; font-weight: 600; }
+  #status.ok { color: var(--green); } #status.warn { color: var(--yellow); } #status.dim { color: var(--dim); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+  .grid button { padding: 10px 6px; font-size: 14px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .grid small { display: block; color: var(--dim); font-size: 11px; font-family: ui-monospace, monospace; }
+
+  /* Nav */
+  nav { position: fixed; left: 0; right: 0; bottom: 0; display: flex; background: #0c0c0c; border-top: 1px solid var(--line);
+        padding-bottom: env(safe-area-inset-bottom); z-index: 5; }
+  nav button { flex: 1; border: 0; border-radius: 0; background: none; padding: 14px 4px; font-size: 13px; color: var(--dim); }
+  nav button.on { color: var(--text); font-weight: 700; }
+
+  /* Lister/indstillinger */
+  .item { display: flex; align-items: center; gap: 8px; padding: 12px; background: var(--card); border: 1px solid var(--line);
+          border-radius: 12px; margin-bottom: 6px; }
+  .item .t { flex: 1; min-width: 0; }
+  .item .s { color: var(--dim); font-size: 13px; }
+  .tog { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .tog input { width: auto; }
+  .hint { font-size: 13px; color: var(--dim); line-height: 1.4; }
+  .edrow { display: grid; grid-template-columns: 74px 1fr 40px; gap: 6px; margin-bottom: 6px; }
+  .edrow input { padding: 10px; font-family: ui-monospace, monospace; }
+  .edrow input:last-of-type { font-family: inherit; }
+  .edrow button { padding: 0; }
+  a { color: var(--blue); }
+
+  /* Swipe-pad */
+  #pad { position: fixed; inset: 0; z-index: 10; background: #000; touch-action: none; user-select: none; -webkit-user-select: none;
+         display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  #pad .seq { font: 700 56px ui-monospace, monospace; letter-spacing: 6px; min-height: 70px; }
+  #pad .val { font-size: 34px; font-weight: 700; color: var(--blue); min-height: 44px; margin-top: 8px; padding: 0 16px; }
+  #pad .meta { position: absolute; bottom: calc(24px + env(safe-area-inset-bottom)); left: 0; right: 0; color: #555; font-size: 13px; }
+  #pad .corner { position: absolute; top: 0; left: 0; width: 80px; height: 80px; border-right: 1px dashed #333; border-bottom: 1px dashed #333; }
+  #pad.covert > * { display: none; }
+</style>
+<script src="config.js"></script>
+<script src="presets.js"></script>
+</head>
+<body>
+
+<div class="bar">
+  <span><span class="dot" id="dot"></span><span id="roomLbl"></span></span>
+  <span id="rev"></span>
+</div>
+
+<!-- SEND -->
+<section id="p-send">
+  <h2>Ord</h2>
+  <form id="sendForm" autocomplete="off">
+    <input id="q" type="text" enterkeyhint="send" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="fx Jupiter">
+    <button id="thump" type="submit">THUMP</button>
+  </form>
+  <div id="status" class="dim"></div>
+
+  <h2>Søgetype</h2>
+  <div class="chips" id="modes"></div>
+
+  <h2>Hurtig-liste</h2>
+  <select id="quickPreset"></select>
+  <div class="grid" id="quick" style="margin-top:8px"></div>
+
+  <h2>Nulstil</h2>
+  <button id="resetInj" type="button" style="width:100%">Nulstil inject</button>
+</section>
+
+<!-- SWIPE -->
+<section id="p-swipe" hidden>
+  <h2>Preset</h2>
+  <select id="swipePreset"></select>
+  <h2>Matching period: <span id="perLbl"></span> s</h2>
+  <input id="period" type="range" min="800" max="4000" step="100" style="padding:0">
+  <div class="tog"><span>Covert (helsort skærm)</span><input type="checkbox" id="covert"></div>
+  <div class="tog"><span>Øve-tilstand (sender ikke)</span><input type="checkbox" id="practice"></div>
+  <div class="tog"><span>Vibration pr. swipe (Android)</span><input type="checkbox" id="swipeVib"></div>
+  <button id="startPad" type="button" style="width:100%;margin-top:18px;padding:18px;font-size:20px;font-weight:700">Start</button>
+  <p class="hint">Swipe op/højre/ned/venstre (min. 30 px). Efter matching period uden nye swipes slås sekvensen op og sendes.
+    Ingen match = intet sendes (lav nonsens-swipes for at fortryde). <b>Luk:</b> dobbelttryk øverst til venstre.</p>
+  <h2>Koder</h2>
+  <div id="codes" class="hint"></div>
+</section>
+
+<!-- PRESETS -->
+<section id="p-presets" hidden>
+  <h2>Presets</h2>
+  <div id="plist"></div>
+  <div class="row" style="margin-top:8px">
+    <button id="newPreset" type="button" class="grow">+ Ny</button>
+    <button id="exportP" type="button" class="grow">Eksportér</button>
+    <button id="importP" type="button" class="grow">Importér</button>
+  </div>
+  <div id="editor" hidden>
+    <h2>Redigér</h2>
+    <input id="edName" placeholder="Navn">
+    <select id="edMode" style="margin-top:6px"></select>
+    <div id="edRows" style="margin-top:10px"></div>
+    <div class="row"><button id="edAdd" type="button" class="grow">+ Række</button><button id="ed20" type="button" class="grow">20-liste…</button></div>
+    <div class="row" style="margin-top:8px"><button id="edSave" type="button" class="grow" style="background:var(--blue);color:#000;border:0">Gem</button>
+      <button id="edDel" type="button" class="grow" style="color:var(--red)">Slet</button><button id="edCancel" type="button" class="grow">Luk</button></div>
+    <p class="hint">Sekvens: U=op, R=højre, D=ned, L=venstre. Flere sekvenser må give samme værdi. Værdien må være en URL (https://…).</p>
+  </div>
+  <textarea id="io" rows="6" hidden style="margin-top:8px;font:12px ui-monospace,monospace"></textarea>
+  <button id="ioApply" type="button" hidden style="width:100%;margin-top:6px">Importér JSON ovenfor</button>
+</section>
+
+<!-- INDSTILLINGER -->
+<section id="p-set" hidden>
+  <h2>Rum</h2>
+  <div class="row"><input id="room" class="grow" autocapitalize="off" autocorrect="off" spellcheck="false"><button id="rndRoom" type="button">Tilfældigt</button></div>
+  <p class="hint">Tilskuer-siden: <a id="specUrl"></a></p>
+  <h2>Kvittering</h2>
+  <div class="tog"><span>Vibration (Android)</span><input type="checkbox" id="vib"></div>
+  <div class="tog"><span>ntfy-notifikation (iPhone/Watch)</span><input type="checkbox" id="ntfyOn"></div>
+  <div class="tog"><span>Lyd-klik</span><input type="checkbox" id="sound"></div>
+  <p class="hint" id="ntfyHint"></p>
+  <h2>Om</h2>
+  <p class="hint">iPhone kan ikke vibrere fra Safari. Brug ntfy (emnet står i <code>config.js</code>) – så vibrerer telefon og ur ved "✓ Modtaget". Peek-appen giver ægte haptik.</p>
+</section>
+
+<nav id="nav">
+  <button data-p="send" class="on">Send</button><button data-p="swipe">Swipe</button><button data-p="presets">Presets</button><button data-p="set">⚙</button>
+</nav>
+
+<div id="pad" hidden>
+  <div class="corner"></div>
+  <div class="seq" id="padSeq"></div>
+  <div class="val" id="padVal"></div>
+  <div class="meta" id="padMeta"></div>
+</div>
+
+<script>
+(() => {
+  const C = window.FG_CONFIG || {};
+  const P = window.FG_PRESETS;
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const MODES = [['', 'Auto'], ['web', 'Web'], ['images', 'Billeder'], ['maps', 'Maps'], ['youtube', 'YouTube']];
+  const cleanRoom = (r) => String(r || '').replace(/[^a-zA-Z0-9-]/g, '').toLowerCase();
+
+  // ---------- Indstillinger (localStorage, magikerens egen telefon) ----------
+  const S = Object.assign({ room: cleanRoom(C.room) || 'magi', mode: '', quick: 'planeter', swipe: 'planeter', period: 2000,
+    covert: true, practice: false, swipeVib: true, vib: true, ntfy: false, sound: false }, (() => {
+      try { return JSON.parse(localStorage.getItem('fg_send') || '{}'); } catch (e) { return {}; } })());
+  const save = () => { try { localStorage.setItem('fg_send', JSON.stringify(S)); } catch (e) {} };
+  try {
+    const r = new URLSearchParams(location.search).get('r');
+    if (r && cleanRoom(r)) { S.room = cleanRoom(r); save(); }
+    if (location.search) history.replaceState(null, '', location.pathname);
+  } catch (e) {}
+
+  let URL_ = '';
+  function setRoom(r) {
+    S.room = cleanRoom(r) || 'magi'; save();
+    URL_ = (C.relay || '').replace(/\/$/, '') + '/r/' + S.room;
+    $('roomLbl').textContent = 'rum: ' + S.room;
+    $('room').value = S.room;
+    const spec = location.origin + location.pathname.replace(/send\.html$/, '') + '?r=' + S.room;
+    $('specUrl').textContent = spec; $('specUrl').href = spec;
+    connect();
+  }
+
+  // ---------- Relay ----------
+  let es = null, ackWait = null, lastAck = '';
+  function connect() {
+    if (es) es.close();
+    $('dot').classList.remove('on');
+    if (!C.relay) return;
+    es = new EventSource(URL_ + '/events');
+    es.onopen = () => $('dot').classList.add('on');
+    es.onerror = () => $('dot').classList.remove('on');
+    es.onmessage = (e) => {
+      try {
+        const d = JSON.parse(e.data); $('rev').textContent = '#' + d.rev;
+        const a = (d.state || {}).injectAck;
+        if (a && ackWait && a.id === ackWait.id && a.id !== lastAck) { lastAck = a.id; acked(a); }
+      } catch (_) {}
+    };
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && (!es || es.readyState === 2)) connect(); });
+  const post = (o) => fetch(URL_, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(o) });
+
+  // ---------- Feedback ----------
+  const vib = (p) => { try { if (S.vib && navigator.vibrate) navigator.vibrate(p); } catch (e) {} };
+  let ac = null;
+  function click(freq) {
+    if (!S.sound) return;
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.frequency.value = freq || 1800; g.gain.value = 0.04;
+      o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.02);
+    } catch (e) {}
+  }
+  function ntfy(text) {
+    if (!S.ntfy || !C.ntfy) return;
+    fetch('https://ntfy.sh/' + encodeURIComponent(C.ntfy), { method: 'POST', body: text }).catch(() => {});
+  }
+  function status(t, cls) { $('status').textContent = t; $('status').className = cls || ''; }
+
+  // ---------- Afsendelse ----------
+  const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
+  function send(text, mode) {
+    text = String(text || '').trim();
+    if (!text || !C.relay) return;
+    const inj = { id: rid(), q: text, at: Date.now() };
+    if (mode) inj.mode = mode;
+    clearTimeout(ackWait && ackWait.t);
+    ackWait = { id: inj.id, q: text, at: inj.at, t: setTimeout(() => { if (ackWait && ackWait.id === inj.id) { status('Ikke modtaget – ' + text, 'warn'); ackWait = null; } }, 10000) };
+    status('Sender… ' + text, 'dim');
+    post({ inject: inj, injectAck: null })
+      .then(() => { if (ackWait && ackWait.id === inj.id) status('Sendt – ' + text, 'dim'); vib([60]); click(1400); })
+      .catch(() => { status('Fejl – ikke sendt', 'warn'); vib([200]); });
+  }
+  function acked(a) {
+    const w = ackWait; ackWait = null; clearTimeout(w.t);
+    const s = ((a.at - w.at) / 1000).toFixed(1).replace('.', ',');
+    status('✓ Modtaget ' + s + ' s – ' + w.q, 'ok');
+    vib([60, 80, 60]); click(2200); ntfy('✓ ' + w.q);
+  }
+
+  // ---------- Send-fane ----------
+  $('modes').innerHTML = MODES.map(([m, n]) => `<button type="button" class="chip" data-m="${m}">${n}</button>`).join('');
+  const paintModes = () => document.querySelectorAll('#modes .chip').forEach((b) => b.classList.toggle('on', b.dataset.m === S.mode));
+  $('modes').onclick = (e) => { const b = e.target.closest('.chip'); if (b) { S.mode = b.dataset.m; save(); paintModes(); } };
+  $('sendForm').onsubmit = (e) => { e.preventDefault(); send($('q').value, S.mode); };
+  $('resetInj').onclick = () => { post({ inject: null, injectAck: null }); ackWait = null; status('Nulstillet', 'dim'); };
+
+  function fillSelects() {
+    const opts = P.all().map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+    for (const [id, key] of [['quickPreset', 'quick'], ['swipePreset', 'swipe']]) {
+      $(id).innerHTML = opts;
+      if (!P.get(S[key])) S[key] = 'planeter';
+      $(id).value = S[key];
+    }
+    renderQuick(); renderCodes();
+  }
+  function renderQuick() {
+    const p = P.get(S.quick);
+    $('quick').innerHTML = p ? p.items.map((it, i) => `<button type="button" data-i="${i}">${esc(it.value)}<small>${esc(it.seq)}</small></button>`).join('') : '';
+  }
+  $('quickPreset').onchange = (e) => { S.quick = e.target.value; save(); renderQuick(); };
+  $('quick').onclick = (e) => {
+    const b = e.target.closest('[data-i]'); const p = P.get(S.quick);
+    if (b && p) { const it = p.items[+b.dataset.i]; $('q').value = it.value; send(it.value, S.mode || p.mode || ''); }
+  };
+
+  // ---------- Swipe-fane ----------
+  function renderCodes() {
+    const p = P.get(S.swipe);
+    $('codes').innerHTML = p ? p.items.map((it) => `<code>${esc(it.seq)}</code> ${esc(it.value)}`).join(' · ') : '';
+  }
+  $('swipePreset').onchange = (e) => { S.swipe = e.target.value; save(); renderCodes(); };
+  const perLbl = () => { $('perLbl').textContent = (S.period / 1000).toFixed(1).replace('.', ','); };
+  $('period').value = S.period; perLbl();
+  $('period').oninput = (e) => { S.period = +e.target.value; save(); perLbl(); };
+  for (const k of ['covert', 'practice', 'swipeVib', 'vib', 'ntfy', 'sound']) {
+    const el = $(k === 'ntfy' ? 'ntfyOn' : k); el.checked = !!S[k];
+    el.onchange = () => { S[k] = el.checked; save(); };
+  }
+
+  // Swipe-pad
+  const pad = $('pad');
+  let seq = '', timer = 0, start = null, lastTap = 0, wl = null;
+  function padShow() {
+    const p = P.get(S.swipe);
+    $('padSeq').textContent = seq.replace(/U/g, '↑').replace(/R/g, '→').replace(/D/g, '↓').replace(/L/g, '←');
+    $('padVal').textContent = seq ? (P.decode(seq, p) || '–') : '';
+    $('padMeta').textContent = (p ? p.name : '') + (S.practice ? ' · øve (sender ikke)' : '');
+  }
+  async function lock() { try { wl = await navigator.wakeLock.request('screen'); } catch (e) { wl = null; } }
+  function openPad() {
+    seq = ''; pad.hidden = false; pad.classList.toggle('covert', S.covert && !S.practice); padShow(); lock();
+    try { if (S.covert && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); } catch (e) {}
+  }
+  function closePad() {
+    pad.hidden = true; clearTimeout(timer); seq = '';
+    try { wl && wl.release(); } catch (e) {} wl = null;
+    try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', () => { if (!pad.hidden && document.visibilityState === 'visible') lock(); });
+  $('startPad').onclick = openPad;
+  function commit() {
+    const p = P.get(S.swipe), v = P.decode(seq, p);
+    if (!S.practice && v) send(v, S.mode || (p && p.mode) || '');
+    if (S.practice) { setTimeout(() => { seq = ''; padShow(); }, 900); } else { seq = ''; padShow(); }
+  }
+  pad.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (e.clientX < 80 && e.clientY < 80) {
+      const now = Date.now();
+      if (now - lastTap < 400) { closePad(); return; }
+      lastTap = now;
+    }
+    start = { x: e.clientX, y: e.clientY };
+  });
+  pad.addEventListener('pointerup', (e) => {
+    if (!start) return;
+    const d = P.direction(e.clientX - start.x, e.clientY - start.y, 30); start = null;
+    if (!d) return;
+    seq += d; padShow(); click(1000);
+    try { if (S.swipeVib && navigator.vibrate) navigator.vibrate(15); } catch (_) {}
+    clearTimeout(timer); timer = setTimeout(commit, S.period);
+  });
+  pad.addEventListener('pointercancel', () => { start = null; });
+  ['touchmove', 'gesturestart', 'contextmenu'].forEach((ev) => pad.addEventListener(ev, (e) => e.preventDefault(), { passive: false }));
+
+  // ---------- Presets-fane ----------
+  const modeOpts = MODES.map(([m, n]) => `<option value="${m}">${m ? n : 'Auto (modtageren bestemmer)'}</option>`).join('');
+  $('edMode').innerHTML = modeOpts;
+  let editing = null;
+  function renderPList() {
+    $('plist').innerHTML = P.all().map((p) => `<div class="item"><div class="t">${esc(p.name)}<div class="s">${p.items.length} punkter${p.builtin ? ' · indbygget' : ''}${p.mode ? ' · ' + esc(p.mode) : ''}</div></div>
+      <a href="list.html?preset=${encodeURIComponent(p.id)}" target="_blank">Print</a>
+      <button type="button" data-e="${esc(p.id)}">${p.builtin ? 'Kopiér' : 'Redigér'}</button></div>`).join('');
+  }
+  $('plist').onclick = (e) => {
+    const b = e.target.closest('[data-e]'); if (!b) return;
+    const p = JSON.parse(JSON.stringify(P.get(b.dataset.e)));
+    if (p.builtin) { delete p.builtin; p.id = 'egen-' + rid(); p.name += ' (kopi)'; p._new = true; }
+    edit(p);
+  };
+  function edit(p) {
+    editing = p; $('editor').hidden = false;
+    $('edName').value = p.name; $('edMode').value = p.mode || '';
+    $('edRows').innerHTML = '';
+    p.items.forEach((it) => addRow(it.seq, it.value));
+    $('edDel').hidden = !!p._new;
+    $('editor').scrollIntoView({ behavior: 'smooth' });
+  }
+  function addRow(s, v) {
+    const d = document.createElement('div'); d.className = 'edrow';
+    d.innerHTML = `<input placeholder="UR" autocapitalize="characters" value="${esc(s || '')}"><input placeholder="Værdi" value="${esc(v || '')}"><button type="button">✕</button>`;
+    d.lastChild.onclick = () => d.remove();
+    $('edRows').appendChild(d);
+  }
+  $('newPreset').onclick = () => edit({ id: 'egen-' + rid(), name: 'Ny liste', items: [], _new: true });
+  $('edAdd').onclick = () => addRow('', '');
+  $('ed20').onclick = () => {
+    const t = prompt('20 navne, adskilt af komma eller linjeskift (nr. 1–4, 11–44):', '');
+    if (!t) return;
+    const names = t.split(/[\n,]/).map((x) => x.trim()).filter(Boolean).slice(0, 20);
+    $('edRows').innerHTML = '';
+    P.list20('x', '', names).items.forEach((it) => addRow(it.seq, it.value));
+  };
+  $('edSave').onclick = () => {
+    const items = [...$('edRows').children].map((r) => ({ seq: r.children[0].value.toUpperCase().replace(/[^URDL]/g, ''), value: r.children[1].value.trim() }))
+      .filter((i) => i.seq && i.value);
+    const dup = items.map((i) => i.seq).filter((s, i, a) => a.indexOf(s) !== i);
+    if (dup.length) { alert('Samme sekvens bruges flere gange: ' + [...new Set(dup)].join(', ')); return; }
+    const p = { id: editing.id, name: $('edName').value.trim() || 'Uden navn', items };
+    if ($('edMode').value) p.mode = $('edMode').value;
+    const arr = P.custom().filter((x) => x.id !== p.id); arr.push(p); P.saveCustom(arr);
+    $('editor').hidden = true; editing = null; renderPList(); fillSelects();
+  };
+  $('edDel').onclick = () => {
+    if (!confirm('Slet "' + editing.name + '"?')) return;
+    P.saveCustom(P.custom().filter((x) => x.id !== editing.id));
+    $('editor').hidden = true; editing = null; renderPList(); fillSelects();
+  };
+  $('edCancel').onclick = () => { $('editor').hidden = true; editing = null; };
+  $('exportP').onclick = () => {
+    $('io').hidden = false; $('ioApply').hidden = true; $('io').value = JSON.stringify(P.custom(), null, 1);
+    $('io').select(); try { navigator.clipboard.writeText($('io').value); } catch (e) {}
+  };
+  $('importP').onclick = () => { $('io').hidden = false; $('ioApply').hidden = false; $('io').value = ''; $('io').focus(); };
+  $('ioApply').onclick = () => {
+    try {
+      let arr = JSON.parse($('io').value); if (!Array.isArray(arr)) arr = [arr];
+      arr = arr.filter((p) => p && p.name && Array.isArray(p.items)).map((p) => Object.assign({}, p, { id: p.id && !P.BUILTIN.some((b) => b.id === p.id) ? p.id : 'egen-' + rid(), builtin: undefined }));
+      const ids = new Set(arr.map((p) => p.id));
+      P.saveCustom(P.custom().filter((p) => !ids.has(p.id)).concat(arr));
+      $('io').hidden = $('ioApply').hidden = true; renderPList(); fillSelects();
+      alert(arr.length + ' preset(s) importeret');
+    } catch (e) { alert('Ugyldig JSON'); }
+  };
+
+  // ---------- Indstillinger ----------
+  $('room').onchange = (e) => setRoom(e.target.value);
+  $('rndRoom').onclick = () => setRoom('magi-' + rid().slice(0, 4));
+  $('ntfyHint').textContent = C.ntfy ? 'ntfy-emne: ' + C.ntfy + ' (abonnér i ntfy-appen)' : 'ntfy er ikke sat i config.js.';
+
+  // ---------- Faner ----------
+  $('nav').onclick = (e) => {
+    const b = e.target.closest('[data-p]'); if (!b) return;
+    document.querySelectorAll('#nav button').forEach((x) => x.classList.toggle('on', x === b));
+    for (const id of ['send', 'swipe', 'presets', 'set']) $('p-' + id).hidden = id !== b.dataset.p;
+    if (b.dataset.p === 'presets') renderPList();
+  };
+
+  paintModes(); fillSelects(); setRoom(S.room);
+})();
+</script>
+</body>
+</html>
