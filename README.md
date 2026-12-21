@@ -80,5 +80,6 @@ Valgfrit: ntfy-emne og Discord-webhook i `config.js`.
 - `presets.js` – indbyggede presets + swipe-logik (deles af `send.html` og `list.html`)
 - `list.html` – printbar nummereret liste (`?preset=byer`)
 - `peek.html` – din peek-skærm (live via Server-Sent Events)
+- `dashboard/` – relæ-dashboard: https://soeg.vercel.app/dashboard/ (kode på siden). Status for tastatur, app, ur, Fake Google og Peek, rum, log, test og show-tilstand. Kan føjes til hjemmeskærmen.
 - `config.js` – relay, rum, inject, defaultMode, ntfy, Discord, avatar, historik
 - `ios/` – Peek-appen (XcodeGen, SwiftUI). `sidestore/apps.json` opdateres af CI

@@ -15,6 +15,7 @@ Basis og fælles regler: https://github.com/Thyxo/Thyxo (guides/magi.md, guides/
 - `index.html` – den falske Google-side. Sender `google`/`googleLive`, lytter efter `inject` (SSE + polling-fallback + tjek ved `visibilitychange`) og laver `location.replace` til ægte Google. Søgetyper: faner, `?m=`, hold 600 ms på logoet.
 - `send.html` + `presets.js` + `list.html` – web-sender (THUMP, hurtig-liste, swipe-pad, preset-editor).
 - `peek.html` – web-peek.
+- `dashboard/` – relæ-dashboard (soeg.vercel.app/dashboard/, PIN 2700 som SHA-256 af `relae:2700` i `dash.js`): status pr. enhed, rum, live-log, historik (localStorage), test-knapper, show-tilstand, alarm ved udfald, PWA (`sw.js` scope `/dashboard/`, hæv `VERSION`). Læser relæets `/status` og `/status/:rum`; alle kald har `?c=dashboard`. Enheder genkendes på relæets `who` (User-Agent: `Keyboard`, `SecretKeys`, `SecretKeysWatch`, `Peek`, `browser-ios`).
 - `config.js` – relay, rum, inject, defaultMode, ntfy, Discord.
 - `ios/Peek/Model/` – ren Swift (kun Foundation): `SSEParser`, `RelayState` + `EventDiff`, `SwipeDecoder`, `Presets`, `InjectID`. Testes i `ios/Tests/main.swift`.
 - `ios/Peek/App/` – `AppState` (indstillinger i UserDefaults, peek/inject-logik), `RelayClient` (URLSession.bytes, backoff), `Haptics`, `Speech`, `Notifier`.
@@ -23,6 +24,7 @@ Basis og fælles regler: https://github.com/Thyxo/Thyxo (guides/magi.md, guides/
 ## Relay-kontrakt (delt med Mosaik, Bio, Noter+ m.fl.)
 
 `POST {relay}/r/{rum}` (JSON som text/plain, top-level felter merges, `null` sletter) · `GET {relay}/r/{rum}` · `GET {relay}/r/{rum}/events` (SSE, `{rev, state}`, state sendes ved connect).
+Relæet har også `GET /status`, `GET /status/{rum}` (lyttere, hvem der er set, log; kilden ligger i NoterPlus/relay/server.ts) og `DELETE /r/{rum}`.
 Felter: `google {q,at,via}`, `googleLive {q,at,done?}`, `inject {id,q,mode?,at}`, `injectAck {id,at}`. **Ændr aldrig eksisterende felter – tilføj kun.**
 
 ## Hemmelig styring

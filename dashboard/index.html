@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Relæ">
+<link rel="manifest" href="/dashboard/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/dashboard/icon-180.png">
+<link rel="icon" href="/dashboard/icon-180.png">
+<title>Relæ</title>
+<link rel="stylesheet" href="/dashboard/dash.css?v=1">
+</head>
+<body>
+
+<!-- PIN -->
+<div id="lock" class="lock">
+  <div class="lock-title">Indtast kode</div>
+  <div class="dots" id="dots"><i></i><i></i><i></i><i></i></div>
+  <div class="pad" id="pad"></div>
+</div>
+
+<div id="app" hidden>
+  <header class="top">
+    <div class="top-l"><span class="dot" id="relayDot"></span><span id="relayText">Forbinder…</span></div>
+    <button class="room-pill" id="roomPill" type="button">rum: <b id="roomName">keys</b></button>
+  </header>
+  <div class="banner" id="banner" hidden></div>
+
+  <main>
+    <!-- STATUS -->
+    <section class="tab" data-tab="status">
+      <button class="show-btn" id="showBtn" type="button"><span id="showDot" class="dot big"></span><span><b>Show-tilstand</b><small id="showSummary">Tjekker…</small></span></button>
+      <h2>Enheder i rummet</h2>
+      <div class="cards" id="devices"></div>
+      <h2>Inject i kø</h2>
+      <div id="injectBox" class="card muted">Intet i kø</div>
+      <h2>Tjekliste</h2>
+      <div class="list" id="checks"></div>
+      <h2>Seneste</h2>
+      <div class="list" id="latest"></div>
+    </section>
+
+    <!-- RUM -->
+    <section class="tab" data-tab="rooms" hidden>
+      <h2>Aktive rum</h2>
+      <p class="hint">Gul = en af dine enheder er set i et andet rum end <b class="cur-room">keys</b>.</p>
+      <div class="list" id="rooms"></div>
+    </section>
+
+    <!-- LOG -->
+    <section class="tab" data-tab="log" hidden>
+      <div class="seg" id="logSeg"><button data-v="live" class="on" type="button">Live</button><button data-v="hist" type="button">Historik</button></div>
+      <div id="logLive">
+        <div class="chips" id="logFilter"></div>
+        <div class="list" id="logList"></div>
+      </div>
+      <div id="logHist" hidden>
+        <div class="row-btns"><button class="btn small" id="histCopy" type="button">Kopiér</button><button class="btn small danger" id="histClear" type="button">Ryd historik</button></div>
+        <div class="list" id="histList"></div>
+      </div>
+    </section>
+
+    <!-- TEST -->
+    <section class="tab" data-tab="test" hidden>
+      <h2>Relæ</h2>
+      <div class="card"><button class="btn wide" id="tPing" type="button">Ping relæet</button><div class="res" id="rPing"></div></div>
+      <h2>Tekst og tal</h2>
+      <div class="card fields">
+        <label>Ord <input id="tWord" value="Kaffe" autocomplete="off" autocapitalize="off"></label>
+        <label>Tal <input id="tNum" value="1234" inputmode="numeric" autocomplete="off"></label>
+      </div>
+      <h2>Tastatur</h2>
+      <div class="grid2">
+        <button class="btn" data-t="force" type="button">Force ordet</button>
+        <button class="btn" data-t="ghost" type="button">Spøgelse skriver</button>
+        <button class="btn" data-t="insert" type="button">Indsæt ordet</button>
+        <button class="btn" data-t="number" type="button">Force tallet</button>
+        <button class="btn" data-t="arm1" type="button">Force til</button>
+        <button class="btn" data-t="arm0" type="button">Force fra</button>
+      </div>
+      <div class="res" id="rKbd"></div>
+      <h2>Fake Google</h2>
+      <div class="grid2">
+        <button class="btn" data-t="inject" type="button">Inject ordet</button>
+        <button class="btn" data-t="injectCancel" type="button">Annullér inject</button>
+      </div>
+      <div class="res" id="rFg"></div>
+      <h2>Ur, Peek og låseskærm</h2>
+      <div class="grid2">
+        <button class="btn" data-t="peekWord" type="button">Send ordet</button>
+        <button class="btn" data-t="peekNum" type="button">Send tallet</button>
+      </div>
+      <div class="res" id="rPeek"></div>
+      <h2>Oprydning</h2>
+      <button class="btn wide" data-t="cleanup" type="button">Ryd testfelterne</button>
+      <div class="res" id="rClean"></div>
+    </section>
+
+    <!-- MERE -->
+    <section class="tab" data-tab="more" hidden>
+      <h2>Rum</h2>
+      <div class="card fields">
+        <label>Mit rum <input id="sRoom" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      </div>
+      <h2>Tjekliste i show-tilstand</h2>
+      <div class="list" id="sChecks"></div>
+      <div class="card fields">
+        <label>Tastaturet skal være åbnet inden for <select id="sKbdMin"><option value="10">10 min</option><option value="30">30 min</option><option value="60">1 time</option><option value="180">3 timer</option><option value="720">12 timer</option></select></label>
+      </div>
+      <h2>Alarm ved udfald</h2>
+      <div class="list" id="sAlarms"></div>
+      <div class="card fields">
+        <label class="sw">Lyd <input type="checkbox" id="sSound"></label>
+        <label class="sw">Vibration <input type="checkbox" id="sVibe"></label>
+        <button class="btn small" id="sTestAlarm" type="button">Prøv alarmen</button>
+      </div>
+      <h2>Skærm</h2>
+      <div class="card fields">
+        <label class="sw">Dæmpet (mørk sal) <input type="checkbox" id="sDim"></label>
+        <label class="sw">Hold skærmen tændt i show-tilstand <input type="checkbox" id="sWake"></label>
+      </div>
+      <h2>Adgang</h2>
+      <div class="card fields">
+        <label class="sw">Husk koden i 7 dage <input type="checkbox" id="sRemember"></label>
+        <button class="btn small danger" id="sLock" type="button">Lås nu</button>
+      </div>
+      <h2>Relæet</h2>
+      <div class="card muted" id="relayInfo">–</div>
+    </section>
+  </main>
+
+  <nav class="tabs" id="tabs">
+    <button data-tab="status" class="on" type="button"><span>●</span>Status</button>
+    <button data-tab="rooms" type="button"><span>▦</span>Rum</button>
+    <button data-tab="log" type="button"><span>≡</span>Log</button>
+    <button data-tab="test" type="button"><span>▶</span>Test</button>
+    <button data-tab="more" type="button"><span>⋯</span>Mere</button>
+  </nav>
+</div>
+
+<!-- SHOW -->
+<div id="show" class="show" hidden>
+  <div class="show-circle" id="showCircle"><div id="showWord">KLAR</div></div>
+  <div class="show-reasons" id="showReasons"></div>
+  <button class="btn" id="showClose" type="button">Luk</button>
+</div>
+
+<!-- BEKRÆFT -->
+<div id="sheet" class="sheet" hidden>
+  <div class="sheet-box">
+    <div id="sheetText"></div>
+    <div class="row-btns"><button class="btn" id="sheetNo" type="button">Fortryd</button><button class="btn danger" id="sheetYes" type="button">Ja</button></div>
+  </div>
+</div>
+
+<script src="/config.js"></script>
+<script src="/dashboard/dash.js?v=1"></script>
+</body>
+</html>
