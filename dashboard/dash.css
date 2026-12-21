@@ -116,3 +116,6 @@ h2 { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacin
 .sheet-box { background: var(--card); border-radius: 16px; padding: 18px 16px 6px; width: 100%; max-width: 480px; margin-bottom: env(safe-area-inset-bottom); }
 #sheetText { margin-bottom: 16px; font-size: 16px; }
 .list + .card, .list + .list { margin-top: 10px; }
+
+.music-row { display: flex; gap: 10px; align-items: center; }
+.music-row img { width: 44px; height: 44px; border-radius: 6px; }

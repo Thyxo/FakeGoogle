@@ -36,9 +36,10 @@
     { id: 'fg', name: 'Fake Google', who: ['browser-ios', 'browser'],
       fieldAt: (st) => Math.max(at(st, 'injectAck'), st.google && !st.google.via ? num(st.google.at) : 0, st.googleLive && !st.keys ? num(st.googleLive.at) : 0) },
     { id: 'peek', name: 'Peek', who: ['Peek'], fieldAt: () => 0 },
+    { id: 'slomo', name: 'Hypnotisk lyd', who: ['Slomo'], fieldAt: (st) => at(st, 'slomo') },
   ];
   const KNOWN = new Set(DEVICES.flatMap((d) => d.who).concat(['dashboard']));
-  const WHO_NAME = { Keyboard: 'Tastatur', SecretKeys: 'App', SecretKeysWatch: 'Ur', KeysWatch: 'Ur', Peek: 'Peek',
+  const WHO_NAME = { Keyboard: 'Tastatur', SecretKeys: 'App', SecretKeysWatch: 'Ur', KeysWatch: 'Ur', Peek: 'Peek', Slomo: 'Hypnotisk lyd', musik: 'Relæ (musik)',
     'browser-ios': 'Fake Google/browser', browser: 'Browser', dashboard: 'Dashboard' };
   const whoName = (w) => WHO_NAME[w] || w;
 
@@ -68,6 +69,36 @@
   const dayClock = (t) => new Date(t).toLocaleString('da-DK', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const id8 = () => Math.random().toString(36).slice(2, 10);
   const dur = (ms) => { const m = Math.round(ms / 60000); return m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} t` : `${Math.round(m / 1440)} d`; };
+
+  // ---------- Musik (relæets musik-kanal + Hypnotisk lyd) ----------
+  function renderMusic() {
+    const m = D.state.music, sl = D.state.slomo;
+    const kids = [];
+    if (!m) kids.push(h('div', { class: 's', style: 'color:var(--mute)' }, 'Ingen sang endnu. Skriv en sang med tastaturet (fx i Spotify).'));
+    else if (m.ok === false) kids.push(h('div', { class: 't' }, `Ingen sang fundet for «${m.q}»`));
+    else if (!m.title) kids.push(h('div', { class: 't' }, `Søger «${m.q}» …`));
+    else kids.push(h('div', { class: 'music-row' }, m.art ? h('img', { src: m.art.replace('600x600', '100x100'), alt: '' }) : '',
+      h('div', {}, h('div', { class: 't' }, m.title), h('div', { class: 's', style: 'color:var(--mute);font-size:13px' }, `${m.artist} · skrevet «${m.q}» · ${ago(m.at)}`))));
+    kids.push(h('div', { class: 's', style: 'color:var(--mute);font-size:13px;margin-top:6px' },
+      sl ? `Hypnotisk lyd: ${sl.state} · ${sl.speed}× · ${ago(sl.at)}` : 'Hypnotisk lyd er ikke åbnet i rummet'));
+    kids.push(h('div', { class: 'room-actions' },
+      h('button', { class: 'btn small', type: 'button', onclick: () => slomo({ speed: 40, ramp: 8 }) }, 'Op til 40× (8 sek.)'),
+      h('button', { class: 'btn small', type: 'button', onclick: () => slomo({ speed: 1, ramp: 2 }) }, 'Tilbage til 1×'),
+      h('button', { class: 'btn small', type: 'button', onclick: () => slomo({ play: false }) }, 'Pause'),
+      h('button', { class: 'btn small', type: 'button', onclick: pickSong }, 'Vælg sang…')));
+    $('musicBox').className = 'card';
+    fill($('musicBox'), kids);
+  }
+  async function slomo(cmd) {
+    try { await post(S.room, { slomoCmd: { id: id8(), at: now(), ...cmd } }); addLocalLog('Kommando sendt til Hypnotisk lyd'); } catch (_) { showBanner('Kunne ikke sende'); }
+    schedulePoll(100);
+  }
+  async function pickSong() {
+    const q = (prompt('Sang (søges i relæets musik-kanal):') || '').trim();
+    if (!q) return;
+    try { await post(S.room, { music: { q, at: now(), src: 'dash' } }); } catch (_) { showBanner('Kunne ikke sende'); }
+    schedulePoll(400);
+  }
 
   async function api(path, opt) {
     const sep = path.includes('?') ? '&' : '?';
@@ -327,6 +358,9 @@
       case 'injectAck': return 'Inject hentet af Fake Google';
       case 'lock': return `Låseskærm: ${v.digits || ''}` + (v.done ? ' ✓' : '') + (v.text ? ` (${v.text})` : '') + (v.unlocked ? ' · låst op' : '');
       case 'dashPing': return 'Ping fra dashboardet';
+      case 'music': return v.ok === false ? `Musik: ingen sang for «${v.q || ''}»` : v.title ? `Musik: ${v.title} – ${v.artist || ''}` : `Musik: søger «${v.q || ''}»`;
+      case 'slomo': return `Hypnotisk lyd: ${v.state || ''}` + (v.speed ? ` · ${v.speed}×` : '');
+      case 'slomoCmd': return 'Hypnotisk lyd: ' + (v.speed != null ? `fart ${v.speed}×` : '') + (v.play === true ? ' afspil' : v.play === false ? ' pause' : '');
       default: return `${f}: ${p.length > 70 ? p.slice(0, 69) + '…' : p}`;
     }
   }
@@ -382,6 +416,7 @@
       fill($('injectBox'), [h('div', { class: 't' }, `«${inj.q}»`), h('div', { class: 's', style: 'color:var(--mute);font-size:13px' }, `${state} · sendt ${ago(inj.at)}`),
         h('div', { class: 'room-actions' }, h('button', { class: 'btn small danger', type: 'button', onclick: () => send('injectCancel') }, 'Annullér'))]);
     }
+    renderMusic();
     fill($('checks'), ch.map((c) => h('div', { class: 'item' }, h('span', { class: 'dot ' + (c.ok ? 'ok' : 'bad') }),
       h('div', { class: 'body' }, h('div', { class: 't' }, c.label), h('div', { class: 's' }, c.detail)))));
     const log = allLog().slice(-6).reverse();
