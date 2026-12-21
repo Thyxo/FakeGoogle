@@ -1,6 +1,6 @@
 // Relæ-dashboard: netværk først, cache kun som reserve. Hæv VERSION ved ændringer.
-const VERSION = 'dash-v2';
-const FILES = ['/dashboard/', '/dashboard/dash.css?v=2', '/dashboard/dash.js?v=2', '/config.js', '/dashboard/icon-180.png'];
+const VERSION = 'dash-v3';
+const FILES = ['/dashboard/', '/dashboard/dash.css?v=2', '/dashboard/dash.js?v=3', '/config.js', '/dashboard/icon-180.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).catch(() => {})); self.skipWaiting(); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('dash-') && k !== VERSION).map((k) => caches.delete(k))))); self.clients.claim(); });
 self.addEventListener('fetch', (e) => {

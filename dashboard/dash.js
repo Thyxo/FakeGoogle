@@ -79,6 +79,9 @@
     else if (!m.title) kids.push(h('div', { class: 't' }, `Søger «${m.q}» …`));
     else kids.push(h('div', { class: 'music-row' }, m.art ? h('img', { src: m.art.replace('600x600', '100x100'), alt: '' }) : '',
       h('div', {}, h('div', { class: 't' }, m.title), h('div', { class: 's', style: 'color:var(--mute);font-size:13px' }, `${m.artist} · skrevet «${m.q}» · ${ago(m.at)}`))));
+    const alts = m && Array.isArray(m.alts) ? m.alts.filter((a) => a.id !== m.id) : [];
+    if (alts.length) kids.push(h('div', { class: 's', style: 'color:var(--mute);font-size:13px;margin-top:8px' }, 'Valgte de et forslag i Spotify? Tryk på den rigtige:'),
+      h('div', { class: 'room-actions' }, ...alts.map((a) => h('button', { class: 'btn small', type: 'button', onclick: () => pickAlt(a) }, `${a.title} – ${a.artist}`))));
     kids.push(h('div', { class: 's', style: 'color:var(--mute);font-size:13px;margin-top:6px' },
       sl ? `Hypnotisk lyd: ${sl.state} · ${sl.speed}× · ${ago(sl.at)}` : 'Hypnotisk lyd er ikke åbnet i rummet'));
     kids.push(h('div', { class: 'room-actions' },
@@ -91,6 +94,12 @@
   }
   async function slomo(cmd) {
     try { await post(S.room, { slomoCmd: { id: id8(), at: now(), ...cmd } }); addLocalLog('Kommando sendt til Hypnotisk lyd'); } catch (_) { showBanner('Kunne ikke sende'); }
+    schedulePoll(100);
+  }
+  async function pickAlt(a) {
+    const m = D.state.music || {};
+    try { await post(S.room, { music: { q: m.q || a.title, at: now(), src: 'dash', ok: true, id: a.id, title: a.title, artist: a.artist, art: a.art || '', alts: m.alts || [] } }); addLocalLog(`Sang skiftet til ${a.title}`); }
+    catch (_) { showBanner('Kunne ikke sende'); }
     schedulePoll(100);
   }
   async function pickSong() {
