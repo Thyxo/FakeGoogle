@@ -84,16 +84,24 @@
       h('div', { class: 'room-actions' }, ...alts.map((a) => h('button', { class: 'btn small', type: 'button', onclick: () => pickAlt(a) }, `${a.title} – ${a.artist}`))));
     kids.push(h('div', { class: 's', style: 'color:var(--mute);font-size:13px;margin-top:6px' },
       sl ? `Hypnotisk lyd: ${sl.state} · ${sl.speed}× · ${ago(sl.at)}` : 'Hypnotisk lyd er ikke åbnet i rummet'));
+    if (sl && sl.title) kids.push(h('div', { class: 't', style: sl.typed ? 'color:var(--ok)' : '' },
+      `${sl.state === 'spiller' ? 'Høres nu' : 'Klar'}: ${sl.typed ? `${sl.title} – ${sl.artist}` : 'standardlyden'}`));
     kids.push(h('div', { class: 'room-actions' },
       h('button', { class: 'btn small', type: 'button', onclick: () => slomo({ speed: 40, ramp: 8 }) }, 'Op til 40× (8 sek.)'),
       h('button', { class: 'btn small', type: 'button', onclick: () => slomo({ speed: 1, ramp: 2 }) }, 'Tilbage til 1×'),
       h('button', { class: 'btn small', type: 'button', onclick: () => slomo({ play: false }) }, 'Pause'),
+      h('button', { class: 'btn small', type: 'button', onclick: resetSong }, 'Standardlyd'),
       h('button', { class: 'btn small', type: 'button', onclick: pickSong }, 'Vælg sang…')));
     $('musicBox').className = 'card';
     fill($('musicBox'), kids);
   }
   async function slomo(cmd) {
     try { await post(S.room, { slomoCmd: { id: id8(), at: now(), ...cmd } }); addLocalLog('Kommando sendt til Hypnotisk lyd'); } catch (_) { showBanner('Kunne ikke sende'); }
+    schedulePoll(100);
+  }
+  // Klar til næste tilskuer: siden glider tilbage til standardlyden
+  async function resetSong() {
+    try { await post(S.room, { music: null, slomoCmd: { id: id8(), at: now(), reset: true, speed: 1, ramp: 2 } }); addLocalLog('Tilbage til standardlyden'); } catch (_) { showBanner('Kunne ikke sende'); }
     schedulePoll(100);
   }
   async function pickAlt(a) {
@@ -368,8 +376,8 @@
       case 'lock': return `Låseskærm: ${v.digits || ''}` + (v.done ? ' ✓' : '') + (v.text ? ` (${v.text})` : '') + (v.unlocked ? ' · låst op' : '');
       case 'dashPing': return 'Ping fra dashboardet';
       case 'music': return v.ok === false ? `Musik: ingen sang for «${v.q || ''}»` : v.title ? `Musik: ${v.title} – ${v.artist || ''}` : `Musik: søger «${v.q || ''}»`;
-      case 'slomo': return `Hypnotisk lyd: ${v.state || ''}` + (v.speed ? ` · ${v.speed}×` : '');
-      case 'slomoCmd': return 'Hypnotisk lyd: ' + (v.speed != null ? `fart ${v.speed}×` : '') + (v.play === true ? ' afspil' : v.play === false ? ' pause' : '');
+      case 'slomo': return `Hypnotisk lyd: ${v.state || ''}` + (v.title ? ` · ${v.title}` : '') + (v.speed ? ` · ${v.speed}×` : '');
+      case 'slomoCmd': return 'Hypnotisk lyd: ' + (v.reset ? 'standardlyd ' : '') + (v.speed != null ? `fart ${v.speed}×` : '') + (v.play === true ? ' afspil' : v.play === false ? ' pause' : '');
       default: return `${f}: ${p.length > 70 ? p.slice(0, 69) + '…' : p}`;
     }
   }
