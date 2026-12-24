@@ -402,78 +402,158 @@
     return log.sort((a, b) => a.at - b.at);
   }
 
-  // ---------- Kortet ----------
+  // ---------- Flowet: afsender → relæet → modtager ----------
+  // Relæet er en postkasse med faste "bokse" (felter). Hver boks har faste afsendere og modtagere.
   const NS = 'http://www.w3.org/2000/svg';
   function s(tag, attrs) { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v); return e; }
-  const HUB = { x: 180, y: 160 };
+  const ME = { id: 'dash', name: 'Dig', short: 'Dig (her)', icon: 'hub', color: '#636366', who: ['dashboard'], fieldAt: () => 0 };
+  const pick = (id) => (id === 'dash' ? ME : devById[id]);
+  const firstText = (st) => {
+    const c = [['google', 'q'], ['keys', 'text'], ['googleLive', 'q']].map(([f, k]) => st[f] && st[f][k] ? { v: st[f][k], at: num(st[f].at) } : null).filter(Boolean);
+    c.sort((a, b) => b.at - a.at);
+    return c[0] ? c[0].v : '';
+  };
+  const CHANNELS = [
+    { id: 'text', name: 'Tekst', fields: ['keys', 'google', 'googleLive'], from: ['kbd', 'fg', 'dash'], to: ['watch', 'peek', 'app'],
+      what: 'Det tilskueren skriver. Tastaturet og Fake Google lægger teksten her, mens der skrives. Uret, Peek og appen henter den med det samme.',
+      value: (st) => firstText(st) },
+    { id: 'inject', name: 'Inject', fields: ['inject', 'injectAck'], from: ['peek', 'kbd', 'dash'], to: ['fg', 'kbd'],
+      what: 'Et ord du sender ud. Fake Google springer til en ægte Google-søgning med ordet, og tastaturet bruger det efter appens indstilling. Det gælder i 15 min.',
+      value: (st) => st.inject ? `${st.inject.q || ''}${st.injectAck && st.injectAck.id === st.inject.id ? ' · hentet' : ''}` : '' },
+    { id: 'cmd', name: 'Kommando', fields: ['keysCmd'], from: ['app', 'dash'], to: ['kbd'],
+      what: 'Besked til tastaturet: force et ord, lad spøgelset skrive, indsæt tekst eller slå force til og fra. Kører med det samme, hvis tastaturet er åbent, ellers ved næste åbning.',
+      value: (st) => st.keysCmd ? describe('keysCmd', JSON.stringify(st.keysCmd)) : '' },
+    { id: 'sync', name: 'Indstillinger', fields: ['keysSync'], from: ['app'], to: ['kbd'],
+      what: 'Appens indstillinger (force-ord, greb osv.). Appen lægger dem her, når den åbnes, og tastaturet henter dem.',
+      value: (st) => st.keysSync ? 'Version ' + (st.keysSync.rev || '?') : '' },
+    { id: 'seen', name: 'Tastatur klar', fields: ['keysSeen'], from: ['kbd'], to: ['app'],
+      what: 'Tastaturet melder sig, hver gang det åbnes med fuld adgang. Appens Klar-tjek bruger det.',
+      value: (st) => st.keysSeen ? (st.keysSeen.full ? 'Fuld adgang' : 'Mangler fuld adgang') : '' },
+    { id: 'lock', name: 'Kode', fields: ['lock'], from: ['app'], to: ['watch'],
+      what: 'Koden tilskueren taster på den falske låseskærm i appen. Uret viser den.',
+      value: (st) => st.lock ? (st.lock.digits || '') + (st.lock.text ? ` · ${st.lock.text}` : '') : '' },
+    { id: 'music', name: 'Sang', fields: ['music', 'slomoCmd', 'slomo'], from: ['kbd', 'dash'], to: ['slomo'],
+      what: 'Skriver tilskueren en sang på tastaturet, finder relæet den og lægger den her. Hypnotisk lyd spiller den. Du kan styre farten herfra.',
+      value: (st) => st.music && st.music.title ? st.music.title : st.music ? st.music.q || '' : st.slomo ? `${st.slomo.state || ''} ${st.slomo.speed || 1}×` : '' },
+  ];
+  const chanOfField = (f) => CHANNELS.find((c) => c.fields.includes(f));
+  const SENDERS = ['kbd', 'fg', 'app', 'peek', 'dash'];
+  const RECEIVERS = ['kbd', 'fg', 'app', 'watch', 'peek', 'slomo'];
+  const FLOW = { w: 360, top: 34, rowH: 60, lx: 38, rx: 322, bx: 112, bw: 136, bh: 46 };
+  FLOW.h = FLOW.top + CHANNELS.length * FLOW.rowH + 10;
   const MAP = {};
-  function nodePos(i, n) {
-    const a = (-90 + (360 / n) * i) * Math.PI / 180;
-    return { x: HUB.x + 128 * Math.cos(a), y: HUB.y + 116 * Math.sin(a) };
+  let selected = null; // valgt boks eller enhed (fremhæver dens linjer)
+
+  function colY(i, n) { const span = CHANNELS.length * FLOW.rowH; return FLOW.top + span * (i + 0.5) / n; }
+  const chanY = (i) => FLOW.top + FLOW.rowH * (i + 0.5);
+  function curve(x1, y1, x2, y2) { const mx = (x1 + x2) / 2; return `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`; }
+  function devIsActive(id) { if (id === 'dash') return true; const i = devInfo(devById[id]); return i.online || i.level === 'ok'; }
+
+  function tileNode(dev, x, y, side) {
+    const g = s('g', { class: 'node', transform: `translate(${x},${y})` });
+    const hit = s('rect', { x: -36, y: -22, width: 72, height: 50, fill: 'transparent' });
+    const tile = s('rect', { x: -16, y: -16, width: 32, height: 32, rx: 8, fill: dev.color, class: 'tile' });
+    const gl = s('svg', { x: -10, y: -10, width: 20, height: 20, viewBox: '0 0 24 24', class: 'glyph' });
+    gl.innerHTML = ICONS[dev.icon];
+    for (const [k, v] of [['fill', 'none'], ['stroke', '#fff'], ['stroke-width', '2'], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round']]) gl.setAttribute(k, v);
+    const badge = s('circle', { cx: 14, cy: -14, r: 5, fill: '#636366', stroke: '#000', 'stroke-width': 2 });
+    const label = s('text', { y: 29, class: 'label small' }); label.textContent = dev.short;
+    g.append(hit, tile, gl, badge, label);
+    g.addEventListener('click', () => (dev.id === 'dash' ? openRelay() : openDevice(dev.id)));
+    return { g, badge, x, y, side };
   }
-  function wirePath(p, reverse) {
-    // Let buet linje (som en ledning) fra relæet til enheden
-    const mx = (HUB.x + p.x) / 2, my = (HUB.y + p.y) / 2;
-    const dx = p.x - HUB.x, dy = p.y - HUB.y, len = Math.hypot(dx, dy) || 1;
-    const cx = mx - (dy / len) * 22, cy = my + (dx / len) * 22;
-    return reverse ? `M${p.x},${p.y} Q${cx},${cy} ${HUB.x},${HUB.y}` : `M${HUB.x},${HUB.y} Q${cx},${cy} ${p.x},${p.y}`;
-  }
+
   function buildMap() {
     const svg = $('map');
+    svg.setAttribute('viewBox', `0 0 ${FLOW.w} ${FLOW.h}`);
     svg.replaceChildren();
-    const wires = s('g'), flows = s('g'), pulses = s('g'), nodes = s('g');
-    svg.append(wires, flows, pulses);
-    MAP.pulses = pulses;
-    MAP.nodes = {};
-    DEVICES.forEach((d, i) => {
-      const p = nodePos(i, DEVICES.length);
-      const wire = s('path', { d: wirePath(p), class: 'wire' });
-      const flow = s('path', { d: wirePath(p), class: 'flow' });
-      flow.style.display = 'none';
-      wires.append(wire); flows.append(flow);
-      const g = s('g', { class: 'node off', transform: `translate(${p.x},${p.y})` });
-      const hit = s('rect', { x: -44, y: -30, width: 88, height: 90, fill: 'transparent' });
-      const tile = s('rect', { x: -22, y: -22, width: 44, height: 44, rx: 10, fill: d.color, class: 'tile' });
-      const gl = s('svg', { x: -12, y: -12, width: 24, height: 24, viewBox: '0 0 24 24', class: 'glyph' });
-      gl.innerHTML = ICONS[d.icon];
-      gl.setAttribute('fill', 'none'); gl.setAttribute('stroke', '#fff'); gl.setAttribute('stroke-width', '2');
-      gl.setAttribute('stroke-linecap', 'round'); gl.setAttribute('stroke-linejoin', 'round');
-      const badge = s('circle', { cx: 20, cy: -20, r: 6, fill: '#636366', stroke: '#000', 'stroke-width': 2.5 });
-      const label = s('text', { y: 38, class: 'label' }); label.textContent = d.short;
-      const state = s('text', { y: 52, class: 'state' });
-      g.append(hit, tile, gl, badge, label, state);
-      g.addEventListener('click', () => openDevice(d.id));
-      nodes.append(g);
-      MAP.nodes[d.id] = { p, wire, flow, g, badge, state };
+    const heads = s('g'), wires = s('g'), pulses = s('g'), boxes = s('g'), nodes = s('g');
+    for (const [x, t] of [[FLOW.lx, 'Sender'], [FLOW.bx + FLOW.bw / 2, 'Relæet'], [FLOW.rx, 'Modtager']]) {
+      const e = s('text', { x, y: 14, class: 'head' }); e.textContent = t; heads.append(e);
+    }
+    // Relæets ramme om boksene
+    boxes.append(s('rect', { x: FLOW.bx - 8, y: FLOW.top - 8, width: FLOW.bw + 16, height: CHANNELS.length * FLOW.rowH + 6, rx: 16, class: 'relay-frame' }));
+    MAP.left = {}; MAP.right = {}; MAP.boxes = {}; MAP.edges = []; MAP.pulses = pulses;
+    SENDERS.forEach((id, i) => { const n = tileNode(pick(id), FLOW.lx, colY(i, SENDERS.length), 'l'); MAP.left[id] = n; nodes.append(n.g); });
+    RECEIVERS.forEach((id, i) => { const n = tileNode(pick(id), FLOW.rx, colY(i, RECEIVERS.length), 'r'); MAP.right[id] = n; nodes.append(n.g); });
+    CHANNELS.forEach((c, i) => {
+      const y = chanY(i);
+      const g = s('g', { class: 'box', transform: `translate(${FLOW.bx},${y - FLOW.bh / 2})` });
+      const r = s('rect', { width: FLOW.bw, height: FLOW.bh, rx: 10, class: 'box-bg' });
+      const t = s('text', { x: 12, y: 19, class: 'box-title' }); t.textContent = c.name;
+      const age = s('text', { x: FLOW.bw - 10, y: 19, class: 'box-age' });
+      const v = s('text', { x: 12, y: 36, class: 'box-val' });
+      g.append(r, t, age, v);
+      g.addEventListener('click', () => openChannel(c.id));
+      boxes.append(g);
+      MAP.boxes[c.id] = { g, r, age, v, y };
+      for (const f of c.from) {
+        const n = MAP.left[f];
+        const p = s('path', { d: curve(n.x + 17, n.y, FLOW.bx, y), class: 'wire' });
+        wires.append(p); MAP.edges.push({ p, chan: c.id, dev: f, side: 'l', d: p.getAttribute('d') });
+      }
+      for (const tId of c.to) {
+        const n = MAP.right[tId];
+        const p = s('path', { d: curve(FLOW.bx + FLOW.bw, y, n.x - 17, n.y), class: 'wire' });
+        wires.append(p); MAP.edges.push({ p, chan: c.id, dev: tId, side: 'r', d: p.getAttribute('d') });
+      }
     });
-    // Relæet i midten
-    const hub = s('g', { class: 'node', transform: `translate(${HUB.x},${HUB.y})` });
-    const disc = s('circle', { r: 36, fill: '#1c1c1e' });
-    const ring = s('circle', { r: 36, class: 'hub-ring', stroke: '#636366' });
-    const hg = s('svg', { x: -14, y: -22, width: 28, height: 28, viewBox: '0 0 24 24' });
-    hg.innerHTML = ICONS.hub;
-    hg.setAttribute('fill', 'none'); hg.setAttribute('stroke', '#ff9f0a'); hg.setAttribute('stroke-width', '2'); hg.setAttribute('stroke-linecap', 'round');
-    const room = s('text', { y: 20, class: 'label' });
-    hub.append(disc, ring, hg, room);
-    hub.addEventListener('click', openRelay);
-    svg.append(nodes, hub);
-    MAP.ring = ring; MAP.room = room;
+    svg.append(heads, wires, boxes, pulses, nodes);
   }
+
+  function chanAt(c) { return Math.max(0, ...c.fields.map((f) => at(D.state, f))); }
   function renderMap() {
-    MAP.ring.setAttribute('stroke', D.relayOk ? '#30d158' : D.relayOk === false ? '#ff453a' : '#636366');
-    MAP.room.textContent = S.room;
-    for (const d of DEVICES) {
-      const n = MAP.nodes[d.id], i = devInfo(d);
-      const never = !i.last && !i.online;
-      n.g.classList.toggle('off', never && !i.stray);
-      n.badge.setAttribute('fill', i.level === 'ok' ? '#30d158' : i.level === 'warn' ? '#ffd60a' : '#636366');
-      n.wire.setAttribute('class', 'wire' + (i.stray ? ' stray' : i.online ? ' live' : i.last && now() - i.last < 30 * 60000 ? ' recent' : ''));
-      n.flow.style.display = i.online && !i.stray ? '' : 'none';
-      n.state.textContent = i.stray ? `i rum ${i.stray.room}` : i.short;
-      n.state.setAttribute('class', 'state' + (i.stray ? ' warn' : i.online ? ' ok' : ''));
+    const st = D.state || {};
+    for (const [side, set] of [['l', MAP.left], ['r', MAP.right]]) for (const [id, n] of Object.entries(set)) {
+      const lvl = id === 'dash' ? 'ok' : devInfo(devById[id]).level;
+      const stray = id !== 'dash' && devInfo(devById[id]).stray;
+      n.badge.setAttribute('fill', stray ? '#ffd60a' : lvl === 'ok' ? '#30d158' : lvl === 'warn' ? '#ffd60a' : '#636366');
+      n.g.classList.toggle('dim', !!selected && !isSel(id));
+      void side;
+    }
+    for (const c of CHANNELS) {
+      const b = MAP.boxes[c.id], t = chanAt(c);
+      const val = c.value(st);
+      b.v.textContent = val ? (val.length > 19 ? val.slice(0, 18) + '…' : val) : 'tom';
+      b.v.setAttribute('class', 'box-val' + (val ? '' : ' empty'));
+      b.age.textContent = t ? shortAgo(t) : '';
+      b.g.classList.toggle('fresh', !!t && now() - t < 4000);
+      b.g.classList.toggle('dim', !!selected && !isSel(c.id));
+      b.g.classList.toggle('sel', selected === c.id);
+    }
+    for (const e of MAP.edges) {
+      // Grøn kun hvor der lige er sendt noget (de sidste 10 sek.), så flowet kan følges
+      const ct = chanAt(CHANNELS.find((c) => c.id === e.chan));
+      const active = devIsActive(e.dev) && ct && now() - ct < 10000;
+      const lw = e.side === 'l' ? chanLastWho(e.chan) : null;
+      const fromOk = !lw || lw === e.dev;
+      const sel = selected && (selected === e.chan || selected === e.dev);
+      e.p.setAttribute('class', 'wire' + (sel ? ' sel' : selected ? ' dim' : active && fromOk ? ' live' : ''));
     }
   }
-  // En prik løber fra afsenderen til relæet og videre ud til dem, der lytter
+  // Hvem skrev sidst i boksen (fra relæets log)
+  function chanLastWho(chanId) {
+    const c = CHANNELS.find((x) => x.id === chanId);
+    const log = (D.room && D.room.log) || [];
+    for (let i = log.length - 1; i >= 0; i--) {
+      if (Object.keys(log[i].fields || {}).some((f) => c.fields.includes(f))) {
+        const w = log[i].who;
+        return w === 'dashboard' ? 'dash' : w === 'musik' ? 'kbd' : (devOfWho(w) || {}).id || null;
+      }
+    }
+    return null;
+  }
+  function isSel(id) {
+    if (!selected) return true;
+    if (selected === id) return true;
+    const c = CHANNELS.find((x) => x.id === selected);
+    if (c) return c.from.includes(id) || c.to.includes(id);
+    const d = selected;
+    const ch = CHANNELS.find((x) => x.id === id);
+    if (ch) return ch.from.includes(d) || ch.to.includes(d);
+    return false;
+  }
+  // En prik løber fra afsenderen ind i boksen og videre ud til modtagerne
   let lastRev = -1;
   function pulseNew(log) {
     if (!log || !MAP.pulses) return;
@@ -483,22 +563,49 @@
     lastRev = newest;
     if (document.hidden || tab !== 'map') return;
     fresh.slice(-3).forEach((e, k) => {
-      const from = devOfWho(e.who);
-      const delay = k * 250;
-      if (from) setTimeout(() => runPulse(wirePath(MAP.nodes[from.id].p, true)), delay);
-      const lis = new Set(((D.room && D.room.listeners) || []).map((l) => l.who));
-      for (const d of DEVICES) {
-        if (d === from) continue;
-        if (d.who.some((w) => lis.has(w)) || (d.poll && devInfo(d).polling)) setTimeout(() => runPulse(wirePath(MAP.nodes[d.id].p)), delay + 450);
+      const chans = new Set(Object.keys(e.fields || {}).map(chanOfField).filter(Boolean));
+      let from = e.who === 'dashboard' ? 'dash' : e.who === 'musik' ? 'kbd' : (devOfWho(e.who) || {}).id;
+      for (const c of chans) {
+        const delay = k * 300;
+        const inEdge = MAP.edges.find((x) => x.chan === c.id && x.side === 'l' && x.dev === from);
+        if (inEdge) setTimeout(() => runPulse(inEdge.d), delay);
+        for (const out of MAP.edges.filter((x) => x.chan === c.id && x.side === 'r' && x.dev !== from)) {
+          if (devIsActive(out.dev)) setTimeout(() => runPulse(out.d), delay + (inEdge ? 550 : 0));
+        }
       }
     });
   }
   function runPulse(path) {
     const c = s('circle', { r: 3.5, class: 'pulse' });
-    const am = s('animateMotion', { dur: '0.5s', path, fill: 'freeze', begin: 'indefinite' });
+    const am = s('animateMotion', { dur: '0.55s', path, fill: 'freeze', begin: 'indefinite' });
     c.append(am); MAP.pulses.append(c);
     try { am.beginElement(); } catch (_) { c.remove(); return; }
-    setTimeout(() => c.remove(), 600);
+    setTimeout(() => c.remove(), 650);
+  }
+
+  function openChannel(id) {
+    const c = CHANNELS.find((x) => x.id === id);
+    selected = id; renderMap();
+    openSheet(c.name, (body) => {
+      const info = h('div', { class: 'group' });
+      const logG = h('div', { class: 'group' });
+      const names = (ids) => ids.map((x) => pick(x).name).join(', ');
+      body.append(
+        h('div', { class: 'hero' }, ico('hub', '#ff9f0a', 'big'), h('div', { class: 't' }, c.name), h('div', { class: 's' }, 'Boks i relæet')),
+        h('div', { class: 'group' }, h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 't' }, c.what)))),
+        h('div', { class: 'group' },
+          row({ title: 'Sendes af', val: names(c.from) }),
+          row({ title: 'Hentes af', val: names(c.to) })),
+        h('div', { class: 'group-title' }, 'Lige nu'), info,
+        h('div', { class: 'group-title' }, 'Seneste'), logG);
+      return () => {
+        const t = chanAt(c), v = c.value(D.state || {});
+        fill(info, [row({ title: 'Indhold', val: v || 'Tom' }), row({ title: 'Opdateret', val: t ? ago(t) : 'Aldrig' })]);
+        const rows = allLog().filter((e) => Object.keys(e.fields || {}).some((f) => c.fields.includes(f))).slice(-6).reverse().flatMap(logRows);
+        fill(logG, rows.length ? rows : [row({ title: 'Intet endnu' })]);
+      };
+    });
+    if (sheetLive) sheetLive();
   }
 
   // ---------- Overblik ----------
@@ -586,6 +693,7 @@
   }
   function closeSheet() {
     $('sheet').classList.remove('open');
+    if (selected) { selected = null; if (MAP.boxes) renderMap(); }
     sheetLive = null;
     setTimeout(() => { if (!$('sheet').classList.contains('open')) $('sheet').hidden = true; }, 380);
   }
@@ -631,6 +739,7 @@
 
   function openDevice(id) {
     const d = devById[id];
+    selected = id; if (MAP.boxes) renderMap();
     openSheet(d.name, (body) => {
       const hero = h('div', { class: 'hero' }, ico(d.icon, d.color, 'big'), h('div', { class: 't' }, d.name), h('div', { class: 's', id: 'heroSub' }));
       const status = h('div', { class: 'group' });
@@ -871,7 +980,7 @@
     tab = t;
     document.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x.dataset.tab === t));
     document.querySelectorAll('.tab').forEach((sec) => { sec.hidden = sec.dataset.tab !== t; });
-    window.scrollTo(0, 0); render();
+    $('scroller').scrollTop = 0; render();
   }
   function start() {
     if (started) return; started = true;
@@ -899,6 +1008,43 @@
     connectSSE(); schedulePoll(0);
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/dashboard/sw.js', { scope: '/dashboard/' }).catch(() => {});
   }
+
+  // ---------- Sort bar-fix (fra Thyxo/guides/skabeloner/viewport-fix.js) ----------
+  // iOS 26-hjemmeskærm-apps kan melde et vindue, der slutter ~60 pt for tidligt. Brug den største kendte højde.
+  const lvhProbe = document.createElement('div');
+  lvhProbe.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:100lvh;visibility:hidden;pointer-events:none';
+  document.body.appendChild(lvhProbe);
+  let viewportInfo = {};
+  function statusBarHeight(screenH) {
+    if (screenH === 874 || screenH === 956) return 62;
+    if (screenH === 852 || screenH === 932) return 59;
+    return 47;
+  }
+  function fitViewport() {
+    const vv = window.visualViewport;
+    const cand = { inner: window.innerHeight, client: document.documentElement.clientHeight, vv: vv ? Math.round(vv.height + vv.offsetTop) : 0, lvh: lvhProbe.offsetHeight };
+    let height = Math.max(...Object.values(cand));
+    const standalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+    const portrait = window.screen.height > window.screen.width;
+    let full = 0;
+    if (standalone && portrait) {
+      full = window.screen.height - statusBarHeight(window.screen.height);
+      const missing = full - height;
+      if (missing > 20 && missing < 90) height = full;
+    }
+    document.documentElement.style.setProperty('--app-h', `${height}px`);
+    viewportInfo = { ...cand, screen: window.screen.height, full, used: height, standalone };
+    const dg = document.getElementById('diag');
+    if (dg) {
+      const cs = getComputedStyle(document.documentElement);
+      dg.textContent = `skærm ${screen.width}×${screen.height} · vindue ${innerWidth}×${innerHeight} · brugt ${height} · safe ${cs.getPropertyValue('--safe-top').trim() || 0}/${cs.getPropertyValue('--safe-bottom').trim() || 0} · ${standalone ? 'hjemmeskærm' : 'browser'}`;
+    }
+  }
+  fitViewport();
+  ['resize', 'orientationchange', 'pageshow', 'focusout'].forEach((type) =>
+    window.addEventListener(type, () => window.setTimeout(fitViewport, type === 'focusout' ? 350 : 0)));
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', fitViewport);
+  document.addEventListener('visibilitychange', () => window.setTimeout(fitViewport, 100));
 
   buildPad();
   const until = Number(localStorage.getItem('dash.until') || 0);

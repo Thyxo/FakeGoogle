@@ -2,7 +2,7 @@
 <html lang="da">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="/dashboard/icon-180.png">
 <link rel="icon" href="/dashboard/icon-180.png">
 <title>Relæ</title>
-<link rel="stylesheet" href="/dashboard/dash.css?v=3">
+<link rel="stylesheet" href="/dashboard/dash.css?v=4">
 </head>
 <body>
 
@@ -27,14 +27,15 @@
 <div id="app" hidden>
   <div class="banner" id="banner" hidden></div>
 
-  <main>
+  <main id="scroller">
     <!-- OVERBLIK -->
     <section class="tab" data-tab="map">
       <header class="large">
         <h1>Relæ</h1>
         <div class="sub" id="relayLine"><span class="dot" id="relayDot"></span><span id="relayText">Forbinder…</span></div>
       </header>
-      <div class="map-wrap"><svg id="map" viewBox="0 0 360 330" aria-label="Kort over relæet"></svg></div>
+      <div class="map-wrap"><svg id="map" viewBox="0 0 360 464" aria-label="Flowet gennem relæet"></svg></div>
+      <div class="foot">Relæet er en postkasse med en boks for hver slags besked. Afsenderen lægger noget i en boks, og modtagerne henter det med det samme. Grøn linje = der er lige sendt noget den vej. Prikken ved hver enhed: grøn = forbundet. Tryk på en boks eller en enhed.</div>
       <div class="group" id="nowGroup"></div>
       <div class="group-title">Seneste</div>
       <div class="group" id="latest"></div>
@@ -100,6 +101,7 @@
         <label class="row"><span class="grow">Husk koden i 7 dage</span><input type="checkbox" class="sw" id="sRemember"></label>
         <button class="row action red" id="sLock" type="button">Lås nu</button>
       </div>
+      <div class="foot diag" id="diag"></div>
     </section>
   </main>
 
@@ -141,6 +143,6 @@
 </div>
 
 <script src="/config.js"></script>
-<script src="/dashboard/dash.js?v=5"></script>
+<script src="/dashboard/dash.js?v=6"></script>
 </body>
 </html>
