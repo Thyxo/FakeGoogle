@@ -175,3 +175,6 @@ input.sw:checked::after { transform: translateX(20px); }
 .confirm .row { min-height: 56px; font-size: 19px; }
 
 .diag { font-size: 11px; color: #48484a; margin-top: 18px; font-variant-numeric: tabular-nums; }
+.row .t.bold { font-weight: 600; margin-bottom: 2px; }
+#flowInfo { margin-top: 2px; }
+#app > main { scroll-padding-bottom: calc(100px + var(--safe-bottom)); }

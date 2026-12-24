@@ -459,7 +459,7 @@
     const badge = s('circle', { cx: 14, cy: -14, r: 5, fill: '#636366', stroke: '#000', 'stroke-width': 2 });
     const label = s('text', { y: 29, class: 'label small' }); label.textContent = dev.short;
     g.append(hit, tile, gl, badge, label);
-    g.addEventListener('click', () => (dev.id === 'dash' ? openRelay() : openDevice(dev.id)));
+    g.addEventListener('click', (e) => { e.stopPropagation(); tapFlow(dev.id); });
     return { g, badge, x, y, side };
   }
 
@@ -484,7 +484,7 @@
       const age = s('text', { x: FLOW.bw - 10, y: 19, class: 'box-age' });
       const v = s('text', { x: 12, y: 36, class: 'box-val' });
       g.append(r, t, age, v);
-      g.addEventListener('click', () => openChannel(c.id));
+      g.addEventListener('click', (e) => { e.stopPropagation(); tapFlow(c.id); });
       boxes.append(g);
       MAP.boxes[c.id] = { g, r, age, v, y };
       for (const f of c.from) {
@@ -499,6 +499,7 @@
       }
     });
     svg.append(heads, wires, boxes, pulses, nodes);
+    svg.addEventListener('click', clearSel);
   }
 
   function chanAt(c) { return Math.max(0, ...c.fields.map((f) => at(D.state, f))); }
@@ -531,6 +532,48 @@
       e.p.setAttribute('class', 'wire' + (sel ? ' sel' : selected ? ' dim' : active && fromOk ? ' live' : ''));
     }
   }
+  // Første tryk fremhæver linjerne og viser en kort forklaring under flowet. Andet tryk åbner arket.
+  function tapFlow(id) {
+    if (selected === id) { openSelected(); return; }
+    selected = id;
+    renderMap(); renderFlowInfo();
+    setTimeout(() => { const b = $('flowInfo'); if (b && !b.hidden) b.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 30);
+  }
+  function clearSel() { if (!selected) return; selected = null; renderMap(); renderFlowInfo(); }
+  function openSelected() {
+    const id = selected;
+    if (!id) return;
+    if (CHANNELS.some((c) => c.id === id)) openChannel(id);
+    else if (id === 'dash') openRelay();
+    else openDevice(id);
+  }
+  function renderFlowInfo() {
+    const box = $('flowInfo');
+    if (!box) return;
+    if (!selected) { box.replaceChildren(); box.hidden = true; return; }
+    box.hidden = false;
+    const c = CHANNELS.find((x) => x.id === selected);
+    const names = (ids) => ids.map((x) => pick(x).name).join(', ');
+    if (c) {
+      const v = c.value(D.state || {}), t = chanAt(c);
+      fill(box, [
+        h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 't bold' }, c.name), h('div', { class: 's' }, c.what))),
+        row({ title: 'Sendes af', val: names(c.from) }),
+        row({ title: 'Hentes af', val: names(c.to) }),
+        row({ title: 'Indhold', val: v ? `${v} · ${shortAgo(t)}` : 'Tom' }),
+        h('button', { class: 'row action', type: 'button', onclick: openSelected }, 'Vis log og detaljer'),
+      ]);
+    } else {
+      const d = pick(selected);
+      const sends = CHANNELS.filter((x) => x.from.includes(selected)).map((x) => x.name).join(', ') || 'Intet';
+      const gets = CHANNELS.filter((x) => x.to.includes(selected)).map((x) => x.name).join(', ') || 'Intet';
+      const st = selected === 'dash' ? 'Det er dig' : devInfo(d).text;
+      const r1 = row({ icon: ico(d.icon, d.color), title: d.name, sub: st }); r1.classList.add('has-ico');
+      fill(box, [r1, row({ title: 'Sender', val: sends }), row({ title: 'Henter', val: gets }),
+        h('button', { class: 'row action', type: 'button', onclick: openSelected }, selected === 'dash' ? 'Åbn relæet' : 'Åbn ' + d.name)]);
+    }
+  }
+
   // Hvem skrev sidst i boksen (fra relæets log)
   function chanLastWho(chanId) {
     const c = CHANNELS.find((x) => x.id === chanId);
@@ -585,7 +628,6 @@
 
   function openChannel(id) {
     const c = CHANNELS.find((x) => x.id === id);
-    selected = id; renderMap();
     openSheet(c.name, (body) => {
       const info = h('div', { class: 'group' });
       const logG = h('div', { class: 'group' });
@@ -612,6 +654,7 @@
   let tab = 'map';
   function renderOverview(ch) {
     renderMap();
+    renderFlowInfo();
     const bad = ch.filter((c) => !c.ok);
     const rows = [row({
       icon: ico(bad.length ? 'cross' : 'check', bad.length ? '#ff453a' : '#30d158', 'has'),
@@ -693,7 +736,6 @@
   }
   function closeSheet() {
     $('sheet').classList.remove('open');
-    if (selected) { selected = null; if (MAP.boxes) renderMap(); }
     sheetLive = null;
     setTimeout(() => { if (!$('sheet').classList.contains('open')) $('sheet').hidden = true; }, 380);
   }
@@ -739,7 +781,6 @@
 
   function openDevice(id) {
     const d = devById[id];
-    selected = id; if (MAP.boxes) renderMap();
     openSheet(d.name, (body) => {
       const hero = h('div', { class: 'hero' }, ico(d.icon, d.color, 'big'), h('div', { class: 't' }, d.name), h('div', { class: 's', id: 'heroSub' }));
       const status = h('div', { class: 'group' });

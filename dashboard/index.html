@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="/dashboard/icon-180.png">
 <link rel="icon" href="/dashboard/icon-180.png">
 <title>Relæ</title>
-<link rel="stylesheet" href="/dashboard/dash.css?v=4">
+<link rel="stylesheet" href="/dashboard/dash.css?v=5">
 </head>
 <body>
 
@@ -35,7 +35,8 @@
         <div class="sub" id="relayLine"><span class="dot" id="relayDot"></span><span id="relayText">Forbinder…</span></div>
       </header>
       <div class="map-wrap"><svg id="map" viewBox="0 0 360 464" aria-label="Flowet gennem relæet"></svg></div>
-      <div class="foot">Relæet er en postkasse med en boks for hver slags besked. Afsenderen lægger noget i en boks, og modtagerne henter det med det samme. Grøn linje = der er lige sendt noget den vej. Prikken ved hver enhed: grøn = forbundet. Tryk på en boks eller en enhed.</div>
+      <div class="group" id="flowInfo" hidden></div>
+      <div class="foot">Relæet er en postkasse med en boks for hver slags besked. Afsenderen lægger noget i en boks, og modtagerne henter det med det samme. Grøn linje = der er lige sendt noget den vej. Prikken ved hver enhed: grøn = forbundet. Tryk på en boks eller en enhed for at fremhæve dens vej. Tryk igen for detaljer.</div>
       <div class="group" id="nowGroup"></div>
       <div class="group-title">Seneste</div>
       <div class="group" id="latest"></div>
@@ -143,6 +144,6 @@
 </div>
 
 <script src="/config.js"></script>
-<script src="/dashboard/dash.js?v=6"></script>
+<script src="/dashboard/dash.js?v=7"></script>
 </body>
 </html>
