@@ -1,4 +1,4 @@
-// Relæ-dashboard: status, rum, log, test og show-tilstand for relæet (Railway).
+// Relæ-dashboard: kort over relæet (relæet i midten, enheder rundt om), log, rum og show-tjek.
 // Læser /status og /status/:rum (relæets dashboard-endpoints) + SSE på det valgte rum.
 // Alle kald sender ?c=dashboard, så relæet ikke forveksler dashboardet med Fake Google.
 (() => {
@@ -10,9 +10,9 @@
 
   // ---------- Indstillinger ----------
   const DEF = {
-    room: 'keys', kbdMin: 60, sound: true, vibe: true, dim: false, wake: true, remember: true,
+    room: 'keys', kbdMin: 60, sound: true, vibe: true, dim: false, wake: true, remember: true, word: 'Kaffe', num: '1234',
     checks: { relay: true, app: true, kbd: true, watch: true, fg: true, peek: false, rooms: true, inject: true },
-    alarms: { relay: true, watch: true, fg: false, peek: false, app: false },
+    alarms: { relay: true, watch: true, fg: false, peek: false, app: false, slomo: false },
   };
   const S = (() => {
     try {
@@ -24,24 +24,61 @@
   const cleanRoom = (r) => (r || '').replace(/[^a-zA-Z0-9-]/g, '').toLowerCase();
   if (cleanRoom(S.room).length < 3) S.room = 'keys';
 
+  // ---------- Ikoner (24×24, streg) ----------
+  const ICONS = {
+    hub: '<circle cx="12" cy="12" r="2.2"/><path d="M8 8a5.7 5.7 0 0 0 0 8M16 8a5.7 5.7 0 0 1 0 8M5.2 5.2a9.6 9.6 0 0 0 0 13.6M18.8 5.2a9.6 9.6 0 0 1 0 13.6"/>',
+    keyboard: '<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M7.5 14h9"/>',
+    phone: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/>',
+    watch: '<rect x="6" y="6" width="12" height="12" rx="3.5"/><path d="M9 6l.8-3.5h4.4L15 6M9 18l.8 3.5h4.4L15 18M12 9.5V12l1.5 1"/>',
+    search: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5"/>',
+    eye: '<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    wave: '<path d="M3.5 10v4M7.5 7v10M11.5 4v16M15.5 8v8M19.5 10.5v3"/>',
+    list: '<path d="M8.5 6.5h12M8.5 12h12M8.5 17.5h12M4 6.5h.01M4 12h.01M4 17.5h.01"/>',
+    grid: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/>',
+    gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    cross: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+    chev: '<path d="M9 5.5l6.5 6.5L9 18.5"/>',
+    bolt: '<path d="M13 2.5L5 13.5h6l-1 8 8-11h-6l1-8z"/>',
+    music: '<path d="M9 18V5.5l11-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+  };
+  const svgMarkup = (name) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+  function ico(name, color, cls) {
+    const e = document.createElement('span');
+    e.className = 'ico' + (cls ? ' ' + cls : '');
+    e.style.background = color;
+    e.innerHTML = svgMarkup(name);
+    return e;
+  }
+  function glyph(name, cls) { const e = document.createElement('span'); e.className = cls || ''; e.innerHTML = svgMarkup(name); return e; }
+
   // ---------- Enheder ----------
   const num = (v) => (typeof v === 'number' ? v : 0);
   const at = (st, k) => num(st && st[k] && st[k].at);
   const DEVICES = [
-    { id: 'kbd', name: 'Tastatur', who: ['Keyboard'], note: 'Forbundet, mens det er åbent',
+    { id: 'kbd', name: 'Tastatur', short: 'Tastatur', icon: 'keyboard', color: '#0a84ff', who: ['Keyboard'],
       fieldAt: (st) => Math.max(at(st, 'keysSeen'), at(st, 'keys'), st.google && /keys|cursor/.test(st.google.via || '') ? num(st.google.at) : 0) },
-    { id: 'app', name: 'SecretKeys-app', who: ['SecretKeys'],
+    { id: 'app', name: 'SecretKeys-app', short: 'App', icon: 'phone', color: '#ff9f0a', who: ['SecretKeys'],
       fieldAt: (st) => Math.max(at(st, 'keysSync'), at(st, 'keysTest'), at(st, 'keysCmd'), at(st, 'lock')) },
-    { id: 'watch', name: 'Ur', who: ['SecretKeysWatch', 'KeysWatch'], poll: true, fieldAt: () => 0 },
-    { id: 'fg', name: 'Fake Google', who: ['browser-ios', 'browser'],
+    { id: 'watch', name: 'Ur', short: 'Ur', icon: 'watch', color: '#ff375f', who: ['SecretKeysWatch', 'KeysWatch'], poll: true, fieldAt: () => 0 },
+    { id: 'fg', name: 'Fake Google', short: 'Fake Google', icon: 'search', color: '#5e5ce6', who: ['browser-ios', 'browser'],
       fieldAt: (st) => Math.max(at(st, 'injectAck'), st.google && !st.google.via ? num(st.google.at) : 0, st.googleLive && !st.keys ? num(st.googleLive.at) : 0) },
-    { id: 'peek', name: 'Peek', who: ['Peek'], fieldAt: () => 0 },
-    { id: 'slomo', name: 'Hypnotisk lyd', who: ['Slomo'], fieldAt: (st) => at(st, 'slomo') },
+    { id: 'peek', name: 'Peek', short: 'Peek', icon: 'eye', color: '#32ade6', who: ['Peek'], fieldAt: () => 0 },
+    { id: 'slomo', name: 'Hypnotisk lyd', short: 'Hypnotisk lyd', icon: 'wave', color: '#bf5af2', who: ['Slomo'], fieldAt: (st) => at(st, 'slomo') },
   ];
+  const devById = Object.fromEntries(DEVICES.map((d) => [d.id, d]));
+  const devOfWho = (w) => DEVICES.find((d) => d.who.includes(w));
   const KNOWN = new Set(DEVICES.flatMap((d) => d.who).concat(['dashboard']));
-  const WHO_NAME = { Keyboard: 'Tastatur', SecretKeys: 'App', SecretKeysWatch: 'Ur', KeysWatch: 'Ur', Peek: 'Peek', Slomo: 'Hypnotisk lyd', musik: 'Relæ (musik)',
-    'browser-ios': 'Fake Google/browser', browser: 'Browser', dashboard: 'Dashboard' };
+  const WHO_NAME = { Keyboard: 'Tastatur', SecretKeys: 'App', SecretKeysWatch: 'Ur', KeysWatch: 'Ur', Peek: 'Peek', Slomo: 'Hypnotisk lyd', musik: 'Relæet (musik)',
+    'browser-ios': 'Fake Google', browser: 'Browser', dashboard: 'Dashboard' };
   const whoName = (w) => WHO_NAME[w] || w;
+  function whoIcon(w) {
+    const d = devOfWho(w);
+    if (d) return ico(d.icon, d.color);
+    if (w === 'dashboard') return ico('hub', '#636366');
+    if (w === 'musik') return ico('music', '#ff2d55');
+    return ico('bolt', '#48484a');
+  }
 
   // ---------- Hjælpere ----------
   function h(tag, attrs, ...kids) {
@@ -55,7 +92,7 @@
     for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : String(c));
     return e;
   }
-  const fill = (el, kids) => { el.replaceChildren(...kids.filter(Boolean)); };
+  const fill = (el, kids) => { el.replaceChildren(...kids.flat().filter(Boolean)); };
   function ago(t) {
     if (!t) return 'aldrig';
     const s = Math.max(0, Math.round((now() - t) / 1000));
@@ -65,57 +102,31 @@
     if (s < 86400) return `for ${Math.round(s / 3600)} t siden`;
     return `for ${Math.round(s / 86400)} d siden`;
   }
-  const clock = (t) => new Date(t).toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  function shortAgo(t) {
+    if (!t) return 'aldrig';
+    const s = Math.max(0, Math.round((now() - t) / 1000));
+    if (s < 10) return 'nu';
+    if (s < 60) return `${s} s`;
+    if (s < 3600) return `${Math.round(s / 60)} min`;
+    if (s < 86400) return `${Math.round(s / 3600)} t`;
+    return `${Math.round(s / 86400)} d`;
+  }
+  const clock = (t) => new Date(t).toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' });
   const dayClock = (t) => new Date(t).toLocaleString('da-DK', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const id8 = () => Math.random().toString(36).slice(2, 10);
-  const dur = (ms) => { const m = Math.round(ms / 60000); return m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} t` : `${Math.round(m / 1440)} d`; };
 
-  // ---------- Musik (relæets musik-kanal + Hypnotisk lyd) ----------
-  function renderMusic() {
-    const m = D.state.music, sl = D.state.slomo;
-    const kids = [];
-    if (!m) kids.push(h('div', { class: 's', style: 'color:var(--mute)' }, 'Ingen sang endnu. Skriv en sang med tastaturet (fx i Spotify).'));
-    else if (m.ok === false) kids.push(h('div', { class: 't' }, `Ingen sang fundet for «${m.q}»`));
-    else if (!m.title) kids.push(h('div', { class: 't' }, `Søger «${m.q}» …`));
-    else kids.push(h('div', { class: 'music-row' }, m.art ? h('img', { src: m.art.replace('600x600', '100x100'), alt: '' }) : '',
-      h('div', {}, h('div', { class: 't' }, m.title), h('div', { class: 's', style: 'color:var(--mute);font-size:13px' }, `${m.artist} · skrevet «${m.q}» · ${ago(m.at)}`))));
-    const alts = m && Array.isArray(m.alts) ? m.alts.filter((a) => a.id !== m.id) : [];
-    if (alts.length) kids.push(h('div', { class: 's', style: 'color:var(--mute);font-size:13px;margin-top:8px' }, 'Valgte de et forslag i Spotify? Tryk på den rigtige:'),
-      h('div', { class: 'room-actions' }, ...alts.map((a) => h('button', { class: 'btn small', type: 'button', onclick: () => pickAlt(a) }, `${a.title} – ${a.artist}`))));
-    kids.push(h('div', { class: 's', style: 'color:var(--mute);font-size:13px;margin-top:6px' },
-      sl ? `Hypnotisk lyd: ${sl.state} · ${sl.speed}× · ${ago(sl.at)}` : 'Hypnotisk lyd er ikke åbnet i rummet'));
-    if (sl && sl.title) kids.push(h('div', { class: 't', style: sl.typed ? 'color:var(--ok)' : '' },
-      `${sl.state === 'spiller' ? 'Høres nu' : 'Klar'}: ${sl.typed ? `${sl.title} – ${sl.artist}` : 'standardlyden'}`));
-    kids.push(h('div', { class: 'room-actions' },
-      h('button', { class: 'btn small', type: 'button', onclick: () => slomo({ speed: 40, ramp: 8 }) }, 'Op til 40× (8 sek.)'),
-      h('button', { class: 'btn small', type: 'button', onclick: () => slomo({ speed: 1, ramp: 2 }) }, 'Tilbage til 1×'),
-      h('button', { class: 'btn small', type: 'button', onclick: () => slomo({ play: false }) }, 'Pause'),
-      h('button', { class: 'btn small', type: 'button', onclick: resetSong }, 'Standardlyd'),
-      h('button', { class: 'btn small', type: 'button', onclick: pickSong }, 'Vælg sang…')));
-    $('musicBox').className = 'card';
-    fill($('musicBox'), kids);
+  // Rækker i iOS-stil
+  function row(opts) {
+    const { icon, title, sub, val, valCls, chevron, onclick, time } = opts;
+    const tag = onclick ? 'button' : 'div';
+    return h(tag, { class: 'row' + (icon ? ' has-ico' : ''), type: onclick ? 'button' : null, onclick },
+      time != null ? h('span', { class: 'time' }, time) : null,
+      icon || null,
+      h('div', { class: 'grow' }, h('div', { class: 't' }, title), sub ? h('div', { class: 's' }, sub) : null),
+      val != null ? h('span', { class: 'val' + (valCls ? ' ' + valCls : '') }, val) : null,
+      chevron ? glyph('chev', 'chev') : null);
   }
-  async function slomo(cmd) {
-    try { await post(S.room, { slomoCmd: { id: id8(), at: now(), ...cmd } }); addLocalLog('Kommando sendt til Hypnotisk lyd'); } catch (_) { showBanner('Kunne ikke sende'); }
-    schedulePoll(100);
-  }
-  // Klar til næste tilskuer: siden glider tilbage til standardlyden
-  async function resetSong() {
-    try { await post(S.room, { music: null, slomoCmd: { id: id8(), at: now(), reset: true, speed: 1, ramp: 2 } }); addLocalLog('Tilbage til standardlyden'); } catch (_) { showBanner('Kunne ikke sende'); }
-    schedulePoll(100);
-  }
-  async function pickAlt(a) {
-    const m = D.state.music || {};
-    try { await post(S.room, { music: { q: m.q || a.title, at: now(), src: 'dash', ok: true, id: a.id, title: a.title, artist: a.artist, art: a.art || '', alts: m.alts || [] } }); addLocalLog(`Sang skiftet til ${a.title}`); }
-    catch (_) { showBanner('Kunne ikke sende'); }
-    schedulePoll(100);
-  }
-  async function pickSong() {
-    const q = (prompt('Sang (søges i relæets musik-kanal):') || '').trim();
-    if (!q) return;
-    try { await post(S.room, { music: { q, at: now(), src: 'dash' } }); } catch (_) { showBanner('Kunne ikke sende'); }
-    schedulePoll(400);
-  }
+  const actionRow = (label, onclick, red) => h('button', { class: 'row action' + (red ? ' red' : ''), type: 'button', onclick }, label);
 
   async function api(path, opt) {
     const sep = path.includes('?') ? '&' : '?';
@@ -125,7 +136,7 @@
   }
   const post = (room, patch) => api('/r/' + room, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(patch) });
 
-  // ---------- PIN ----------
+  // ---------- Kode ----------
   async function pinHash(s) {
     if (crypto.subtle) {
       const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('relae:' + s));
@@ -190,16 +201,16 @@
         }
       } catch (_) {}
     }
-    addLocalLog('⚠︎ ' + text);
+    addLocalLog(text);
   }
   let bannerTimer = 0;
   function showBanner(text) {
     $('banner').textContent = text; $('banner').hidden = false;
-    clearTimeout(bannerTimer); bannerTimer = setTimeout(() => { $('banner').hidden = true; }, 15000);
+    clearTimeout(bannerTimer); bannerTimer = setTimeout(() => { $('banner').hidden = true; }, 8000);
   }
 
   // ---------- Data ----------
-  const D = { relayOk: null, latency: 0, started: 0, statusOk: null, rooms: [], room: null, state: {}, lastPoll: 0, sseOk: false };
+  const D = { relayOk: null, latency: 0, started: 0, statusOk: null, rooms: [], room: null, state: {}, sseOk: false };
   const localLog = [];
   function addLocalLog(text) { localLog.push({ at: now(), who: 'dashboard', rev: 0, fields: { '!': text }, local: true }); if (localLog.length > 30) localLog.shift(); }
 
@@ -225,7 +236,7 @@
         D.rooms = [];
       }
     }
-    D.lastPoll = now();
+    if (D.room) { ingestLog(D.room.log, S.room); pulseNew(D.room.log); }
     render();
   }
   function setState(st) { D.state = st || {}; ingestState(D.state); }
@@ -237,7 +248,7 @@
     es.onopen = () => { D.sseOk = true; };
     es.onerror = () => { D.sseOk = false; };
     es.onmessage = (e) => {
-      try { const d = JSON.parse(e.data); setState(d.state); schedulePoll(150); } catch (_) {}
+      try { const d = JSON.parse(e.data); setState(d.state); schedulePoll(120); } catch (_) {}
     };
   }
   let pollTimer = 0;
@@ -252,21 +263,18 @@
     const listening = (r.listeners || []).some((l) => d.who.includes(l.who));
     let seenAt = 0, via = '';
     for (const w of d.who) { const s = r.seen && r.seen[w]; if (s && s.at > seenAt) { seenAt = s.at; via = s.via; } }
-    const fieldAt = d.fieldAt(D.state || {});
+    const st = D.state || {};
+    const fieldAt = d.fieldAt(st);
     const last = Math.max(seenAt, fieldAt);
-    const polling = d.poll && seenAt && now() - seenAt < 8000;
-    let level = 'off', text = last ? 'Set ' + ago(last) : 'Ikke set';
-    if (listening) { level = 'ok'; text = d.id === 'kbd' ? 'Åben nu' : 'Forbundet nu'; }
-    else if (polling) { level = 'ok'; text = 'Henter nu'; }
-    else if (d.id === 'kbd' && D.state.keysSeen && now() - at(D.state, 'keysSeen') < S.kbdMin * 60000) {
-      level = 'ok'; text = 'Åbnet ' + ago(at(D.state, 'keysSeen'));
-    } else if (d.id === 'app' && D.state.keysSync) { level = 'ok'; text = 'Indstillinger lagt i rummet ' + ago(at(D.state, 'keysSync')); }
+    const polling = !!(d.poll && seenAt && now() - seenAt < 8000);
+    let level = 'off', text = last ? 'Set ' + ago(last) : 'Ikke set', short = shortAgo(last);
+    if (listening) { level = 'ok'; text = d.id === 'kbd' ? 'Åben nu' : 'Forbundet nu'; short = d.id === 'kbd' ? 'åben' : 'forbundet'; }
+    else if (polling) { level = 'ok'; text = 'Henter nu'; short = 'henter'; }
+    else if (d.id === 'kbd' && st.keysSeen && now() - at(st, 'keysSeen') < S.kbdMin * 60000) { level = 'ok'; text = 'Åbnet ' + ago(at(st, 'keysSeen')); }
+    else if (d.id === 'app' && st.keysSync) { level = 'ok'; text = 'Indstillinger lagt i rummet ' + ago(at(st, 'keysSync')); }
     else if (last && now() - last < 30 * 60000) level = 'warn';
-    const extra = [];
-    if (d.id === 'kbd' && D.state.keysSeen) extra.push(D.state.keysSeen.full ? 'Fuld adgang ✓' : 'Fuld adgang mangler');
-    if (d.id === 'kbd' && !listening) extra.push(d.note);
-    if (via === 'lukket' && !listening) extra.push('Lukkede forbindelsen ' + ago(seenAt));
-    return { level, text, extra, listening, online: listening || polling, last };
+    const stray = strayDevices().filter((s) => d.who.includes(s.who) && (s.live || s.at > last));
+    return { level, text, short, listening, polling, online: listening || polling, last, seenAt, via, stray: stray[0] || null };
   }
   function strayDevices() {
     const out = [];
@@ -285,29 +293,29 @@
     if (!inj || !inj.at) return null;
     const age = now() - inj.at;
     const acked = D.state.injectAck && D.state.injectAck.id === inj.id;
-    return { q: inj.q || '', at: inj.at, age, acked, live: age < 15 * 60000 };
+    return { q: inj.q || '', at: inj.at, age, acked, live: age < 15 * 60000, left: Math.ceil((15 * 60000 - age) / 60000) };
   }
 
-  // ---------- Tjekliste ----------
+  // ---------- Klar til show ----------
   const CHECK_NAMES = { relay: 'Relæet svarer', app: 'Appen har lagt indstillinger i rummet', kbd: 'Tastaturet åbnet med fuld adgang',
-    watch: 'Uret henter', fg: 'Fake Google er åben i rummet', peek: 'Peek er forbundet', rooms: 'Ingen enheder i forkerte rum', inject: 'Intet gammelt inject i kø' };
+    watch: 'Uret henter', fg: 'Fake Google er åben', peek: 'Peek er forbundet', rooms: 'Ingen enheder i forkerte rum', inject: 'Intet gammelt inject i kø' };
   function checks() {
     const out = [];
-    const add = (id, ok, detail, warnOnly) => { if (S.checks[id]) out.push({ id, ok, label: CHECK_NAMES[id], detail, warnOnly }); };
+    const add = (id, ok, detail) => { if (S.checks[id]) out.push({ id, ok, label: CHECK_NAMES[id], detail }); };
     add('relay', !!D.relayOk, D.relayOk ? `${D.latency} ms` : 'Ingen forbindelse');
     const st = D.state || {};
-    add('app', !!st.keysSync, st.keysSync ? ago(at(st, 'keysSync')) : 'Åbn SecretKeys-appen');
+    add('app', !!st.keysSync, st.keysSync ? shortAgo(at(st, 'keysSync')) : 'Åbn appen');
     const ks = st.keysSeen, kOk = ks && ks.full && now() - num(ks.at) < S.kbdMin * 60000;
-    add('kbd', !!kOk, ks ? (ks.full ? 'Åbnet ' + ago(ks.at) : 'Fuld adgang mangler') : 'Åbn tastaturet én gang');
+    add('kbd', !!kOk, ks ? (ks.full ? shortAgo(ks.at) : 'Fuld adgang mangler') : 'Åbn tastaturet');
     const dv = Object.fromEntries(DEVICES.map((d) => [d.id, devInfo(d)]));
-    add('watch', dv.watch.online, dv.watch.online ? 'Henter nu' : dv.watch.text);
-    add('fg', dv.fg.listening, dv.fg.listening ? 'Forbundet nu' : 'Åbn soeg.vercel.app/?r=' + S.room);
-    add('peek', dv.peek.listening, dv.peek.text);
+    add('watch', dv.watch.online, dv.watch.online ? 'Henter' : 'Åbn appen på uret');
+    add('fg', dv.fg.listening, dv.fg.listening ? 'Forbundet' : '?r=' + S.room);
+    add('peek', dv.peek.listening, dv.peek.listening ? 'Forbundet' : 'Åbn Peek');
     const stray = strayDevices();
-    add('rooms', !stray.length, stray.length ? stray.map((s) => `${whoName(s.who)} i "${s.room}"`).join(', ') : 'Alle i "' + S.room + '"');
+    add('rooms', !stray.length, stray.length ? stray.map((s) => `${whoName(s.who)} i ${s.room}`).join(', ') : 'Alle i ' + S.room);
     const inj = injectInfo();
     const badInj = inj && inj.live && !inj.acked;
-    add('inject', !badInj, badInj ? `"${inj.q}" venter (${Math.ceil((15 * 60000 - inj.age) / 60000)} min tilbage)` : 'Tom');
+    add('inject', !badInj, badInj ? `«${inj.q}» venter` : 'Tom');
     return out;
   }
 
@@ -321,7 +329,7 @@
       offCount[k] = (offCount[k] || 0) + 1;
       if (prevOnline[k] && offCount[k] >= 2) {
         prevOnline[k] = false;
-        if (S.alarms[k]) alarm((k === 'relay' ? 'Relæet' : DEVICES.find((d) => d.id === k).name) + ' faldt ud');
+        if (S.alarms[k]) alarm((k === 'relay' ? 'Relæet' : devById[k].name) + ' faldt ud');
       }
     }
   }
@@ -346,9 +354,11 @@
       histAdd({ k: 'l' + v.at, at: v.at, kind: 'Låseskærm', text: v.digits + (v.text ? ' · ' + v.text : ''), who: 'App', room });
     } else if (field === 'inject' && v.q) {
       histAdd({ k: 'i' + v.at, at: v.at, kind: 'Inject', text: v.q, who: '', room });
+    } else if (field === 'music' && v.title) {
+      histAdd({ k: 'm' + v.at, at: v.at, kind: 'Sang', text: `${v.title} – ${v.artist || ''}`, who: v.q ? `skrev «${v.q}»` : '', room });
     }
   }
-  function ingestState(st) { for (const f of ['google', 'lock', 'inject']) histFrom(f, st[f], S.room); }
+  function ingestState(st) { for (const f of ['google', 'lock', 'inject', 'music']) histFrom(f, st[f], S.room); }
   function ingestLog(log, room) {
     for (const e of log || []) for (const [f, p] of Object.entries(e.fields || {})) {
       if (p === '∅') continue;
@@ -365,125 +375,161 @@
     const v = parseVal(p) || {};
     switch (f) {
       case 'googleLive': return v.done ? `Færdig: «${v.q || ''}»` : `Skriver: «${v.q || ''}»`;
-      case 'google': return `Søgning: «${v.q || ''}»` + (v.via ? ` (${v.via === 'keys' ? 'tastatur' : v.via === 'cursor' ? 'markør' : v.via})` : '');
-      case 'keys': return (v.done ? 'Tastatur færdig: ' : 'Tastatur: ') + `«${v.text || ''}»` + (v.real && v.real !== v.text ? ` (tastet: ${v.real})` : '');
-      case 'keysSeen': return 'Tastatur åbnet' + (v.full ? ' (fuld adgang)' : '');
-      case 'keysSync': return 'Appens indstillinger synkroniseret';
-      case 'keysTest': return 'Test af relæet fra appen';
-      case 'keysCmd': return 'Kommando: ' + (v.force != null ? `force «${v.force}»` : v.ghost != null ? `spøgelse «${v.ghost}»` : v.insert != null ? `indsæt «${v.insert}»` : v.arm != null ? (v.arm ? 'force til' : 'force fra') : '?');
-      case 'inject': return `Inject: «${v.q || ''}»`;
-      case 'injectAck': return 'Inject hentet af Fake Google';
-      case 'lock': return `Låseskærm: ${v.digits || ''}` + (v.done ? ' ✓' : '') + (v.text ? ` (${v.text})` : '') + (v.unlocked ? ' · låst op' : '');
-      case 'dashPing': return 'Ping fra dashboardet';
-      case 'music': return v.ok === false ? `Musik: ingen sang for «${v.q || ''}»` : v.title ? `Musik: ${v.title} – ${v.artist || ''}` : `Musik: søger «${v.q || ''}»`;
-      case 'slomo': return `Hypnotisk lyd: ${v.state || ''}` + (v.title ? ` · ${v.title}` : '') + (v.speed ? ` · ${v.speed}×` : '');
-      case 'slomoCmd': return 'Hypnotisk lyd: ' + (v.reset ? 'standardlyd ' : '') + (v.speed != null ? `fart ${v.speed}×` : '') + (v.play === true ? ' afspil' : v.play === false ? ' pause' : '');
-      default: return `${f}: ${p.length > 70 ? p.slice(0, 69) + '…' : p}`;
+      case 'google': return `Søgning: «${v.q || ''}»` + (v.via === 'cursor' ? ' (markør)' : '');
+      case 'keys': return (v.done ? 'Færdig: ' : 'Skriver: ') + `«${v.text || ''}»` + (v.real && v.real !== v.text ? ` (tastet ${v.real})` : '');
+      case 'keysSeen': return 'Tastaturet åbnet' + (v.full ? '' : ' uden fuld adgang');
+      case 'keysSync': return 'Indstillinger synkroniseret';
+      case 'keysTest': return 'Test af relæet';
+      case 'keysCmd': return v.force != null ? `Force «${v.force}»` : v.ghost != null ? `Spøgelse «${v.ghost}»` : v.insert != null ? `Indsæt «${v.insert}»` : v.arm != null ? (v.arm ? 'Force til' : 'Force fra') : 'Kommando';
+      case 'inject': return `Inject «${v.q || ''}»`;
+      case 'injectAck': return 'Inject hentet';
+      case 'lock': return `Kode ${v.digits || ''}` + (v.text ? ` (${v.text})` : '') + (v.unlocked ? ', låst op' : '');
+      case 'dashPing': return 'Ping';
+      case 'music': return v.ok === false ? `Ingen sang for «${v.q || ''}»` : v.title ? `Sang: ${v.title} – ${v.artist || ''}` : `Søger sang «${v.q || ''}»`;
+      case 'slomo': return `${v.state || 'Status'}` + (v.title ? ` · ${v.title}` : '') + (v.speed ? ` · ${v.speed}×` : '');
+      case 'slomoCmd': return (v.reset ? 'Standardlyd' : v.speed != null ? `Fart ${v.speed}×` : '') + (v.play === true ? ' Afspil' : v.play === false ? ' Pause' : '');
+      default: return `${f}: ${p.length > 60 ? p.slice(0, 59) + '…' : p}`;
     }
   }
-  function logItem(e) {
-    return Object.entries(e.fields || {}).map(([f, p]) => h('div', { class: 'item' },
-      h('div', { class: 'time' }, clock(e.at)),
-      h('div', { class: 'body' }, h('div', { class: 't' }, describe(f, p)), h('div', { class: 's' }, h('span', { class: 'tag who' }, whoName(e.who)), e.local ? '' : f))));
+  const cap = (t) => (t ? t[0].toUpperCase() + t.slice(1) : t);
+  const HIDE_LOG = new Set(['dashPing']);
+  function logRows(e) {
+    return Object.entries(e.fields || {}).filter(([f]) => !HIDE_LOG.has(f)).map(([f, p]) =>
+      row({ time: clock(e.at), icon: whoIcon(e.who), title: cap(describe(f, p)), sub: whoName(e.who) }));
   }
-
-  // ---------- Render ----------
-  let tab = 'status', logFilter = 'alle', logMode = 'live';
-  const openRooms = new Set();
-  function render() {
-    $('roomName').textContent = S.room;
-    document.querySelectorAll('.cur-room').forEach((e) => { e.textContent = S.room; });
-    $('relayDot').className = 'dot ' + (D.relayOk ? 'ok' : D.relayOk === false ? 'bad' : '');
-    $('relayText').textContent = D.relayOk ? `Relæ ok · ${D.latency} ms` : D.relayOk === false ? 'Relæet svarer ikke' : 'Forbinder…';
-
-    const ch = checks();
-    const bad = ch.filter((c) => !c.ok);
-    $('showDot').className = 'dot big ' + (bad.length ? 'bad' : 'ok');
-    $('showSummary').textContent = bad.length ? `${bad.length} ting mangler: ${bad.map((c) => c.label.toLowerCase()).join(', ')}` : 'Alt klar';
-    renderShow(ch);
-    watchDropouts();
-
-    if (tab === 'status') renderStatus(ch);
-    if (tab === 'rooms') renderRooms();
-    if (tab === 'log') renderLog();
-    if (tab === 'more') renderInfo();
-  }
-
-  function renderStatus(ch) {
-    const cards = DEVICES.map((d) => {
-      const i = devInfo(d);
-      return h('div', { class: 'dev ' + i.level },
-        h('div', { class: 'name' }, h('span', { class: 'dot ' + i.level }), d.name),
-        h('div', { class: 'sub' }, i.text), ...i.extra.map((x) => h('div', { class: 'sub' }, x)));
-    });
-    const r = D.room || {};
-    for (const [w, s] of Object.entries(r.seen || {})) {
-      if (KNOWN.has(w)) continue;
-      cards.push(h('div', { class: 'dev' }, h('div', { class: 'name' }, h('span', { class: 'dot' }), w), h('div', { class: 'sub' }, 'Set ' + ago(s.at))));
-    }
-    if (D.statusOk === false) cards.push(h('div', { class: 'dev warn' }, h('div', { class: 'name' }, 'Relæet er gammelt'), h('div', { class: 'sub' }, 'Viser kun felterne i rummet')));
-    fill($('devices'), cards);
-
-    const inj = injectInfo();
-    if (!inj) { $('injectBox').className = 'card muted'; fill($('injectBox'), ['Intet i kø']); }
-    else {
-      const left = Math.ceil((15 * 60000 - inj.age) / 60000);
-      const state = inj.acked ? 'Hentet af Fake Google' : !inj.live ? 'Udløbet (over 15 min)' : devInfo(DEVICES[0]).listening ? `Tastaturet er åbent og har fået det (${left} min tilbage)` : `Venter · kører ved næste åbning (${left} min tilbage)`;
-      $('injectBox').className = 'card';
-      fill($('injectBox'), [h('div', { class: 't' }, `«${inj.q}»`), h('div', { class: 's', style: 'color:var(--mute);font-size:13px' }, `${state} · sendt ${ago(inj.at)}`),
-        h('div', { class: 'room-actions' }, h('button', { class: 'btn small danger', type: 'button', onclick: () => send('injectCancel') }, 'Annullér'))]);
-    }
-    renderMusic();
-    fill($('checks'), ch.map((c) => h('div', { class: 'item' }, h('span', { class: 'dot ' + (c.ok ? 'ok' : 'bad') }),
-      h('div', { class: 'body' }, h('div', { class: 't' }, c.label), h('div', { class: 's' }, c.detail)))));
-    const log = allLog().slice(-6).reverse();
-    fill($('latest'), log.flatMap(logItem).slice(0, 6));
-  }
-
   function allLog() {
     const log = ((D.room && D.room.log) || []).concat(localLog);
     return log.sort((a, b) => a.at - b.at);
   }
 
-  function renderRooms() {
-    const stray = new Set(strayDevices().map((s) => s.room));
-    const list = D.rooms.length ? D.rooms : [{ id: S.room, listeners: [], seen: {}, fields: {}, rev: 0, touched: 0 }];
-    fill($('rooms'), list.map((r) => {
-      const lis = (r.listeners || []).filter((l) => l.who !== 'dashboard').map((l) => whoName(l.who));
-      const nf = Object.keys(r.fields || {}).length;
-      const isCur = r.id === S.room;
-      const open = openRooms.has(r.id);
-      const seen = Object.entries(r.seen || {}).filter(([w]) => w !== 'dashboard');
-      return h('div', { class: 'item' + (isCur ? ' cur' : stray.has(r.id) ? ' warn' : '') },
-        h('span', { class: 'dot ' + (lis.length ? 'ok' : stray.has(r.id) ? 'warn' : '') }),
-        h('div', { class: 'body' },
-          h('div', { class: 't', onclick: () => { open ? openRooms.delete(r.id) : openRooms.add(r.id); renderRooms(); } },
-            r.id, ' ', isCur ? h('span', { class: 'tag g' }, 'mit rum') : null, stray.has(r.id) ? h('span', { class: 'tag y' }, 'forkert rum?') : null),
-          h('div', { class: 's' }, `${nf} felter · ${lis.length ? 'lytter: ' + lis.join(', ') : 'ingen lytter'} · ${ago(r.touched)}`),
-          open ? h('div', { class: 'room-detail' },
-            h('div', null, 'Felter: ' + (Object.keys(r.fields || {}).join(', ') || 'ingen')),
-            h('div', null, 'Set: ' + (seen.map(([w, s]) => `${whoName(w)} (${s.via}, ${ago(s.at)})`).join(', ') || 'ingen')),
-            ...(r.log || []).slice(-5).reverse().flatMap((e) => Object.entries(e.fields).map(([f, p]) => h('div', null, `${clock(e.at)} ${whoName(e.who)}: ${describe(f, p)}`)))) : null,
-          h('div', { class: 'room-actions' },
-            isCur ? null : h('button', { class: 'btn small', type: 'button', onclick: () => setRoom(r.id) }, 'Brug som mit rum'),
-            h('button', { class: 'btn small', type: 'button', onclick: () => confirmSheet(`Ryd alle felter i "${r.id}"? Enhederne bliver forbundet.`, () => clearRoom(r.id)) }, 'Ryd felter'),
-            h('button', { class: 'btn small danger', type: 'button', onclick: () => confirmSheet(`Slet rummet "${r.id}" helt?`, () => deleteRoom(r.id)) }, 'Slet rum'))));
-    }));
+  // ---------- Kortet ----------
+  const NS = 'http://www.w3.org/2000/svg';
+  function s(tag, attrs) { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v); return e; }
+  const HUB = { x: 180, y: 160 };
+  const MAP = {};
+  function nodePos(i, n) {
+    const a = (-90 + (360 / n) * i) * Math.PI / 180;
+    return { x: HUB.x + 128 * Math.cos(a), y: HUB.y + 116 * Math.sin(a) };
   }
-  async function clearRoom(id) {
-    try {
-      const r = await api('/r/' + id);
-      const patch = Object.fromEntries(Object.keys(r.state || {}).map((k) => [k, null]));
-      if (Object.keys(patch).length) await post(id, patch);
-      addLocalLog(`Ryddede rummet "${id}"`);
-    } catch (_) { showBanner('Kunne ikke rydde rummet'); }
-    schedulePoll(50);
+  function wirePath(p, reverse) {
+    // Let buet linje (som en ledning) fra relæet til enheden
+    const mx = (HUB.x + p.x) / 2, my = (HUB.y + p.y) / 2;
+    const dx = p.x - HUB.x, dy = p.y - HUB.y, len = Math.hypot(dx, dy) || 1;
+    const cx = mx - (dy / len) * 22, cy = my + (dx / len) * 22;
+    return reverse ? `M${p.x},${p.y} Q${cx},${cy} ${HUB.x},${HUB.y}` : `M${HUB.x},${HUB.y} Q${cx},${cy} ${p.x},${p.y}`;
   }
-  async function deleteRoom(id) {
-    try { await api('/r/' + id, { method: 'DELETE' }); addLocalLog(`Slettede rummet "${id}"`); } catch (_) { showBanner('Kunne ikke slette rummet'); }
-    schedulePoll(50);
+  function buildMap() {
+    const svg = $('map');
+    svg.replaceChildren();
+    const wires = s('g'), flows = s('g'), pulses = s('g'), nodes = s('g');
+    svg.append(wires, flows, pulses);
+    MAP.pulses = pulses;
+    MAP.nodes = {};
+    DEVICES.forEach((d, i) => {
+      const p = nodePos(i, DEVICES.length);
+      const wire = s('path', { d: wirePath(p), class: 'wire' });
+      const flow = s('path', { d: wirePath(p), class: 'flow' });
+      flow.style.display = 'none';
+      wires.append(wire); flows.append(flow);
+      const g = s('g', { class: 'node off', transform: `translate(${p.x},${p.y})` });
+      const hit = s('rect', { x: -44, y: -30, width: 88, height: 90, fill: 'transparent' });
+      const tile = s('rect', { x: -22, y: -22, width: 44, height: 44, rx: 10, fill: d.color, class: 'tile' });
+      const gl = s('svg', { x: -12, y: -12, width: 24, height: 24, viewBox: '0 0 24 24', class: 'glyph' });
+      gl.innerHTML = ICONS[d.icon];
+      gl.setAttribute('fill', 'none'); gl.setAttribute('stroke', '#fff'); gl.setAttribute('stroke-width', '2');
+      gl.setAttribute('stroke-linecap', 'round'); gl.setAttribute('stroke-linejoin', 'round');
+      const badge = s('circle', { cx: 20, cy: -20, r: 6, fill: '#636366', stroke: '#000', 'stroke-width': 2.5 });
+      const label = s('text', { y: 38, class: 'label' }); label.textContent = d.short;
+      const state = s('text', { y: 52, class: 'state' });
+      g.append(hit, tile, gl, badge, label, state);
+      g.addEventListener('click', () => openDevice(d.id));
+      nodes.append(g);
+      MAP.nodes[d.id] = { p, wire, flow, g, badge, state };
+    });
+    // Relæet i midten
+    const hub = s('g', { class: 'node', transform: `translate(${HUB.x},${HUB.y})` });
+    const disc = s('circle', { r: 36, fill: '#1c1c1e' });
+    const ring = s('circle', { r: 36, class: 'hub-ring', stroke: '#636366' });
+    const hg = s('svg', { x: -14, y: -22, width: 28, height: 28, viewBox: '0 0 24 24' });
+    hg.innerHTML = ICONS.hub;
+    hg.setAttribute('fill', 'none'); hg.setAttribute('stroke', '#ff9f0a'); hg.setAttribute('stroke-width', '2'); hg.setAttribute('stroke-linecap', 'round');
+    const room = s('text', { y: 20, class: 'label' });
+    hub.append(disc, ring, hg, room);
+    hub.addEventListener('click', openRelay);
+    svg.append(nodes, hub);
+    MAP.ring = ring; MAP.room = room;
+  }
+  function renderMap() {
+    MAP.ring.setAttribute('stroke', D.relayOk ? '#30d158' : D.relayOk === false ? '#ff453a' : '#636366');
+    MAP.room.textContent = S.room;
+    for (const d of DEVICES) {
+      const n = MAP.nodes[d.id], i = devInfo(d);
+      const never = !i.last && !i.online;
+      n.g.classList.toggle('off', never && !i.stray);
+      n.badge.setAttribute('fill', i.level === 'ok' ? '#30d158' : i.level === 'warn' ? '#ffd60a' : '#636366');
+      n.wire.setAttribute('class', 'wire' + (i.stray ? ' stray' : i.online ? ' live' : i.last && now() - i.last < 30 * 60000 ? ' recent' : ''));
+      n.flow.style.display = i.online && !i.stray ? '' : 'none';
+      n.state.textContent = i.stray ? `i rum ${i.stray.room}` : i.short;
+      n.state.setAttribute('class', 'state' + (i.stray ? ' warn' : i.online ? ' ok' : ''));
+    }
+  }
+  // En prik løber fra afsenderen til relæet og videre ud til dem, der lytter
+  let lastRev = -1;
+  function pulseNew(log) {
+    if (!log || !MAP.pulses) return;
+    const newest = log.length ? log[log.length - 1].rev : 0;
+    if (lastRev < 0 || newest < lastRev) { lastRev = newest; return; }
+    const fresh = log.filter((e) => e.rev > lastRev);
+    lastRev = newest;
+    if (document.hidden || tab !== 'map') return;
+    fresh.slice(-3).forEach((e, k) => {
+      const from = devOfWho(e.who);
+      const delay = k * 250;
+      if (from) setTimeout(() => runPulse(wirePath(MAP.nodes[from.id].p, true)), delay);
+      const lis = new Set(((D.room && D.room.listeners) || []).map((l) => l.who));
+      for (const d of DEVICES) {
+        if (d === from) continue;
+        if (d.who.some((w) => lis.has(w)) || (d.poll && devInfo(d).polling)) setTimeout(() => runPulse(wirePath(MAP.nodes[d.id].p)), delay + 450);
+      }
+    });
+  }
+  function runPulse(path) {
+    const c = s('circle', { r: 3.5, class: 'pulse' });
+    const am = s('animateMotion', { dur: '0.5s', path, fill: 'freeze', begin: 'indefinite' });
+    c.append(am); MAP.pulses.append(c);
+    try { am.beginElement(); } catch (_) { c.remove(); return; }
+    setTimeout(() => c.remove(), 600);
   }
 
+  // ---------- Overblik ----------
+  let tab = 'map';
+  function renderOverview(ch) {
+    renderMap();
+    const bad = ch.filter((c) => !c.ok);
+    const rows = [row({
+      icon: ico(bad.length ? 'cross' : 'check', bad.length ? '#ff453a' : '#30d158', 'has'),
+      title: bad.length ? 'Ikke klar til show' : 'Klar til show',
+      sub: bad.length ? bad.map((c) => c.label).join(' · ') : 'Alt er tjekket',
+      chevron: true, onclick: openShow,
+    })];
+    const inj = injectInfo();
+    if (inj && (inj.live || inj.acked)) {
+      rows.push(row({ icon: ico('search', '#5e5ce6'), title: `Inject «${inj.q}»`,
+        sub: inj.acked ? 'Hentet af Fake Google' : `Venter i ${inj.left} min`, chevron: true, onclick: () => openDevice('fg') }));
+    }
+    const m = D.state.music, sl = D.state.slomo;
+    if (m || sl) {
+      const title = sl && sl.title ? (sl.typed ? `${sl.title} – ${sl.artist}` : 'Standardlyden') : m && m.title ? `${m.title} – ${m.artist || ''}` : m ? `Søger «${m.q}»` : 'Hypnotisk lyd';
+      const icon = m && m.art && m.title ? h('img', { class: 'cover', src: m.art.replace('600x600', '100x100'), alt: '', style: 'width:29px;height:29px;border-radius:7px' }) : ico('wave', '#bf5af2');
+      rows.push(row({ icon, title, sub: sl ? `${sl.state === 'spiller' ? 'Høres nu' : 'Klar'} · ${sl.speed || 1}×` : 'Musik', chevron: true, onclick: () => openDevice('slomo') }));
+    }
+    rows.forEach((r) => r.classList.add('has-ico'));
+    fill($('nowGroup'), rows);
+    fill($('latest'), allLog().slice(-8).reverse().flatMap(logRows).slice(0, 5));
+  }
+
+  // ---------- Log ----------
+  let logFilter = 'alle', logMode = 'live';
   function renderLog() {
     $('logLive').hidden = logMode !== 'live'; $('logHist').hidden = logMode !== 'hist';
     document.querySelectorAll('#logSeg button').forEach((b) => b.classList.toggle('on', b.dataset.v === logMode));
@@ -491,72 +537,229 @@
       const log = allLog();
       const whos = ['alle', ...new Set(log.map((e) => e.who))];
       fill($('logFilter'), whos.map((w) => h('button', { type: 'button', class: w === logFilter ? 'on' : null, onclick: () => { logFilter = w; renderLog(); } }, w === 'alle' ? 'Alle' : whoName(w))));
-      fill($('logList'), log.filter((e) => logFilter === 'alle' || e.who === logFilter).reverse().flatMap(logItem));
+      const rows = log.filter((e) => logFilter === 'alle' || e.who === logFilter).reverse().flatMap(logRows);
+      fill($('logList'), rows.length ? rows : [row({ title: 'Intet endnu' })]);
     } else {
-      fill($('histList'), HIST.slice().reverse().map((x) => h('div', { class: 'item' },
-        h('div', { class: 'time' }, dayClock(x.at)),
-        h('div', { class: 'body' }, h('div', { class: 't' }, x.text), h('div', { class: 's' }, [x.kind, x.who, x.room !== 'keys' ? 'rum ' + x.room : ''].filter(Boolean).join(' · '))))));
+      const rows = HIST.slice().reverse().map((x) => row({ title: x.text, sub: [dayClock(x.at), x.kind, x.who, x.room !== 'keys' ? 'rum ' + x.room : ''].filter(Boolean).join(' · ') }));
+      fill($('histList'), rows.length ? rows : [row({ title: 'Ingen historik endnu' })]);
     }
   }
 
-  function renderInfo() {
-    fill($('relayInfo'), [
-      h('div', null, D.relayOk ? `Svarer på ${D.latency} ms` : 'Svarer ikke'),
-      D.started ? h('div', null, `Startet ${ago(D.started)} (${dayClock(D.started)}). Ved genstart er rummene tomme, til apps sender igen.`) : null,
-      h('div', null, `${D.rooms.length} rum i hukommelsen`),
-      h('div', null, `Live-forbindelse til "${S.room}": ${D.sseOk ? 'ja' : 'nej'}`),
-    ]);
+  // ---------- Rum ----------
+  function renderRooms() {
+    const stray = new Set(strayDevices().map((x) => x.room));
+    const list = D.rooms.length ? D.rooms : [{ id: S.room, listeners: [], seen: {}, fields: {}, rev: 0, touched: 0 }];
+    fill($('rooms'), list.map((r) => {
+      const lis = [...new Set((r.listeners || []).filter((l) => l.who !== 'dashboard').map((l) => whoName(l.who)))];
+      const isCur = r.id === S.room;
+      const color = isCur ? '#ff9f0a' : stray.has(r.id) ? '#ffd60a' : lis.length ? '#30d158' : '#48484a';
+      const el = row({ icon: ico('hub', color), title: r.id,
+        sub: (lis.length ? lis.join(', ') + ' forbundet' : 'Ingen forbundet') + ' · ' + ago(r.touched),
+        val: isCur ? 'Mit rum' : stray.has(r.id) ? 'Forkert rum?' : null, valCls: stray.has(r.id) && !isCur ? 'warn' : null,
+        chevron: true, onclick: () => openRoom(r.id) });
+      return el;
+    }));
   }
-
-  // ---------- Show-tilstand ----------
-  let wakeLock = null;
-  function renderShow(ch) {
-    if ($('show').hidden) return;
-    const bad = ch.filter((c) => !c.ok);
-    $('showCircle').className = 'show-circle ' + (bad.length ? 'bad' : 'ok');
-    $('showWord').textContent = bad.length ? 'IKKE KLAR' : 'KLAR';
-    fill($('showReasons'), ch.map((c) => h('div', null, h('span', { class: 'dot ' + (c.ok ? 'ok' : 'bad') }), c.ok ? c.label : `${c.label}: ${c.detail}`)));
-  }
-  async function openShow() {
-    $('show').hidden = false; render();
-    if (S.wake && navigator.wakeLock) { try { wakeLock = await navigator.wakeLock.request('screen'); } catch (_) {} }
-  }
-  function closeShow() { $('show').hidden = true; if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; } }
-
-  // ---------- Test ----------
-  async function send(kind) {
-    const word = $('tWord').value.trim() || 'Kaffe';
-    const n = $('tNum').value.replace(/\D/g, '') || '1234';
-    const t = now(), id = id8();
-    const room = S.room;
-    const kbdOpen = devInfo(DEVICES[0]).listening;
-    const kbdNote = kbdOpen ? 'Tastaturet er åbent: kører nu.' : 'Tastaturet er lukket: kører ved næste åbning (inden 15 min).';
-    const res = (el, ok, text) => { $(el).className = 'res ' + (ok ? 'ok' : 'bad'); $(el).textContent = text; };
+  async function clearRoom(id) {
     try {
-      switch (kind) {
-        case 'force': await post(room, { keysCmd: { id, at: t, force: word } }); res('rKbd', true, `Force «${word}» sendt. ${kbdNote}`); break;
-        case 'number': await post(room, { keysCmd: { id, at: t, force: n } }); res('rKbd', true, `Force «${n}» sendt. ${kbdNote}`); break;
-        case 'ghost': await post(room, { keysCmd: { id, at: t, ghost: word } }); res('rKbd', true, `Spøgelse «${word}» sendt. ${kbdNote}`); break;
-        case 'insert': await post(room, { keysCmd: { id, at: t, insert: word } }); res('rKbd', true, `Indsæt «${word}» sendt. ${kbdNote}`); break;
-        case 'arm1': await post(room, { keysCmd: { id, at: t, arm: true } }); res('rKbd', true, `Force til sendt. ${kbdNote}`); break;
-        case 'arm0': await post(room, { keysCmd: { id, at: t, arm: false } }); res('rKbd', true, `Force fra sendt. ${kbdNote}`); break;
-        case 'inject': {
-          await post(room, { inject: { id, q: word, at: t } });
-          res('rFg', true, `Inject «${word}» sendt. Fake Google springer til Google, tastaturet bruger det efter appens indstilling.`);
-          break;
-        }
-        case 'injectCancel': await post(room, { inject: null }); res('rFg', true, 'Inject fjernet fra rummet.'); break;
-        case 'peekWord': await post(room, { google: { q: word, at: t, via: 'dash' }, googleLive: { q: word, at: t, done: true } }); res('rPeek', true, `«${word}» sendt. Uret vibrerer, Peek viser det.`); break;
-        case 'peekNum': await post(room, { google: { q: n, at: t, via: 'dash' }, googleLive: { q: n, at: t, done: true } }); res('rPeek', true, `«${n}» sendt (også "tilskuerens tal" på låseskærmen).`); break;
-        case 'cleanup': await post(room, { keysCmd: null, inject: null, dashPing: null, google: null, googleLive: null }); res('rClean', true, 'Testfelterne er ryddet.'); break;
-      }
-    } catch (_) {
-      const el = { force: 'rKbd', number: 'rKbd', ghost: 'rKbd', insert: 'rKbd', arm1: 'rKbd', arm0: 'rKbd', inject: 'rFg', injectCancel: 'rFg', peekWord: 'rPeek', peekNum: 'rPeek', cleanup: 'rClean' }[kind];
-      res(el, false, 'Kunne ikke sende. Svarer relæet?');
-    }
+      const r = await api('/r/' + id);
+      const patch = Object.fromEntries(Object.keys(r.state || {}).map((k) => [k, null]));
+      if (Object.keys(patch).length) await post(id, patch);
+      addLocalLog(`Ryddede rummet ${id}`);
+    } catch (_) { showBanner('Kunne ikke rydde rummet'); }
+    schedulePoll(50);
+  }
+  async function deleteRoom(id) {
+    try { await api('/r/' + id, { method: 'DELETE' }); addLocalLog(`Slettede rummet ${id}`); } catch (_) { showBanner('Kunne ikke slette rummet'); }
+    schedulePoll(50);
+  }
+
+  // ---------- Ark ----------
+  let sheetLive = null; // funktion der opdaterer arkets levende del
+  function openSheet(title, build) {
+    $('sheetTitle').textContent = title;
+    $('sheetBody').replaceChildren();
+    $('sheetBody').scrollTop = 0;
+    sheetLive = build($('sheetBody')) || null;
+    $('sheet').hidden = false;
+    setTimeout(() => $('sheet').classList.add('open'), 10);
+  }
+  function closeSheet() {
+    $('sheet').classList.remove('open');
+    sheetLive = null;
+    setTimeout(() => { if (!$('sheet').classList.contains('open')) $('sheet').hidden = true; }, 380);
+  }
+  function sheetDrag() {
+    const box = $('sheetBox'), head = $('sheetHead');
+    let y0 = null, dy = 0;
+    const down = (e) => { if (e.target.closest('button')) return; y0 = e.clientY; dy = 0; box.classList.add('dragging'); head.setPointerCapture(e.pointerId); };
+    const move = (e) => { if (y0 == null) return; dy = Math.max(0, e.clientY - y0); box.style.transform = `translateY(${dy}px)`; };
+    const up = () => { if (y0 == null) return; y0 = null; box.classList.remove('dragging'); box.style.transform = ''; if (dy > 110) closeSheet(); };
+    head.addEventListener('pointerdown', down); head.addEventListener('pointermove', move);
+    head.addEventListener('pointerup', up); head.addEventListener('pointercancel', up);
+    box.querySelector('.grabber').addEventListener('pointerdown', (e) => { y0 = e.clientY; dy = 0; box.classList.add('dragging'); head.setPointerCapture(e.pointerId); });
+  }
+
+  function textField(label, key, numeric) {
+    const inp = h('input', { value: S[key], autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', inputmode: numeric ? 'numeric' : null,
+      oninput: (e) => { S[key] = e.target.value; save(); } });
+    return h('label', { class: 'row field' }, h('span', { class: 'grow' }, label), inp);
+  }
+  const word = () => (S.word || '').trim() || 'Kaffe';
+  const number = () => (S.num || '').replace(/\D/g, '') || '1234';
+  function result(el, ok, text) { el.className = 'res ' + (ok ? 'ok' : 'bad'); el.textContent = text; }
+  async function sendPatch(patch, el, okText) {
+    try { await post(S.room, patch); result(el, true, okText); } catch (_) { result(el, false, 'Kunne ikke sende. Svarer relæet?'); }
     schedulePoll(100);
   }
-  async function ping() {
+
+  function statusRows(d) {
+    const i = devInfo(d), st = D.state;
+    const rows = [row({ title: 'Status', val: i.text, valCls: i.level === 'ok' ? 'ok' : i.level === 'warn' ? 'warn' : null })];
+    if (i.stray) rows.push(row({ title: 'Ses i et andet rum', val: `${i.stray.room} · ${shortAgo(i.stray.at)}`, valCls: 'warn' }));
+    if (d.id === 'kbd' && st.keysSeen) rows.push(row({ title: 'Fuld adgang', val: st.keysSeen.full ? 'Ja' : 'Nej', valCls: st.keysSeen.full ? 'ok' : 'bad' }));
+    if (d.id === 'kbd' && st.keys && st.keys.text) rows.push(row({ title: st.keys.done ? 'Sidst skrevet' : 'Skriver nu', val: st.keys.text }));
+    if (d.id === 'app' && st.lock && st.lock.digits) rows.push(row({ title: 'Seneste kode', val: st.lock.digits + (st.lock.text ? ` · ${st.lock.text}` : '') }));
+    if (d.id === 'fg' && st.google && !st.google.via) rows.push(row({ title: 'Sidste søgning', val: st.google.q }));
+    if (i.last) rows.push(row({ title: 'Sidst set', val: ago(i.last) }));
+    return rows;
+  }
+  function deviceLog(d) {
+    const rows = allLog().filter((e) => d.who.includes(e.who)).slice(-5).reverse().flatMap(logRows);
+    return rows.length ? rows : [row({ title: 'Intet endnu' })];
+  }
+
+  function openDevice(id) {
+    const d = devById[id];
+    openSheet(d.name, (body) => {
+      const hero = h('div', { class: 'hero' }, ico(d.icon, d.color, 'big'), h('div', { class: 't' }, d.name), h('div', { class: 's', id: 'heroSub' }));
+      const status = h('div', { class: 'group' });
+      const extra = h('div');
+      const logG = h('div', { class: 'group' });
+      body.append(hero, status, extra);
+      const kbdNote = () => devInfo(devById.kbd).listening ? 'Tastaturet er åbent og kører det nu.' : 'Kører, næste gang tastaturet åbnes (inden 15 min).';
+
+      if (id === 'kbd') {
+        const res = h('div', { class: 'res' });
+        const cmd = (c, label) => () => sendPatch({ keysCmd: { id: id8(), at: now(), ...c() } }, res, `${label(c())} sendt. ${kbdNote()}`);
+        extra.append(h('div', { class: 'group-title' }, 'Send til tastaturet'),
+          h('div', { class: 'group' }, textField('Ord', 'word'), textField('Tal', 'num', true)),
+          h('div', { class: 'group' },
+            actionRow('Force ordet', cmd(() => ({ force: word() }), (c) => `Force «${c.force}»`)),
+            actionRow('Force tallet', cmd(() => ({ force: number() }), (c) => `Force «${c.force}»`)),
+            actionRow('Spøgelse skriver ordet', cmd(() => ({ ghost: word() }), (c) => `Spøgelse «${c.ghost}»`)),
+            actionRow('Indsæt ordet', cmd(() => ({ insert: word() }), (c) => `Indsæt «${c.insert}»`))),
+          h('div', { class: 'group' },
+            actionRow('Slå force til', cmd(() => ({ arm: true }), () => 'Force til')),
+            actionRow('Slå force fra', cmd(() => ({ arm: false }), () => 'Force fra'))),
+          res);
+      } else if (id === 'fg') {
+        const res = h('div', { class: 'res' });
+        extra.append(h('div', { class: 'group-title' }, 'Inject'),
+          h('div', { class: 'group' }, textField('Ord', 'word')),
+          h('div', { class: 'group' },
+            actionRow('Inject ordet', () => sendPatch({ inject: { id: id8(), q: word(), at: now() } }, res, `Inject «${word()}» sendt. Siden springer til Google.`)),
+            actionRow('Annullér inject', () => sendPatch({ inject: null }, res, 'Inject fjernet.'), true)),
+          res, h('div', { class: 'foot' }, `Åbn siden med ?r=${S.room}, så den er i dit rum.`));
+      } else if (id === 'watch' || id === 'peek') {
+        const res = h('div', { class: 'res' });
+        const sendQ = (q) => sendPatch({ google: { q, at: now(), via: 'dash' }, googleLive: { q, at: now(), done: true } }, res, `«${q}» sendt.`);
+        extra.append(h('div', { class: 'group-title' }, 'Test'),
+          h('div', { class: 'group' }, textField('Ord', 'word'), textField('Tal', 'num', true)),
+          h('div', { class: 'group' }, actionRow('Send ordet', () => sendQ(word())), actionRow('Send tallet', () => sendQ(number()))),
+          res, h('div', { class: 'foot' }, id === 'watch' ? 'Uret vibrerer to gange ved ny tekst.' : 'Peek viser teksten med det samme.'));
+      } else if (id === 'slomo') {
+        extra.append(h('div', { class: 'group-title' }, 'Musik'), h('div', { id: 'musicBox' }));
+      } else if (id === 'app') {
+        extra.append(h('div', { class: 'foot' }, 'Åbn appen, så lægger den indstillingerne i rummet.'));
+      }
+      body.append(h('div', { class: 'group-title' }, 'Seneste'), logG);
+
+      let musicKey = '';
+      return () => {
+        const i = devInfo(d);
+        $('heroSub').textContent = i.text;
+        $('heroSub').className = 's' + (i.level === 'ok' ? ' ok' : '');
+        fill(status, statusRows(d));
+        fill(logG, deviceLog(d));
+        if (id === 'slomo') {
+          const k = JSON.stringify([D.state.music, D.state.slomo]);
+          if (k !== musicKey) { musicKey = k; renderMusic($('musicBox')); }
+        }
+      };
+    });
+    if (sheetLive) sheetLive();
+  }
+
+  // Musik (relæets musik-kanal + Hypnotisk lyd)
+  function renderMusic(box) {
+    const m = D.state.music, sl = D.state.slomo;
+    const res = h('div', { class: 'res' });
+    const g1 = h('div', { class: 'group' });
+    if (!m) g1.append(row({ title: 'Ingen sang endnu', sub: 'Skriv en sang med tastaturet, fx i Spotify.' }));
+    else if (m.ok === false) g1.append(row({ title: `Ingen sang fundet for «${m.q}»` }));
+    else if (!m.title) g1.append(row({ title: `Søger «${m.q}» …` }));
+    else {
+      const r = row({ icon: m.art ? h('img', { class: 'cover', src: m.art.replace('600x600', '100x100'), alt: '' }) : ico('music', '#ff2d55'),
+        title: m.title, sub: `${m.artist || ''} · skrevet «${m.q}» · ${shortAgo(m.at)}` });
+      g1.append(r);
+    }
+    if (sl) g1.append(row({ title: sl.state === 'spiller' ? 'Høres nu' : 'Klar', val: sl.title ? (sl.typed ? `${sl.title}` : 'Standardlyden') : `${sl.speed || 1}×`, valCls: sl.typed ? 'ok' : null }));
+    const kids = [g1];
+    const alts = m && Array.isArray(m.alts) ? m.alts.filter((a) => a.id !== m.id) : [];
+    if (alts.length) {
+      kids.push(h('div', { class: 'group-title' }, 'Valgte de et forslag?'),
+        h('div', { class: 'group' }, ...alts.map((a) => row({ title: a.title, sub: a.artist, chevron: true, onclick: () => pickAlt(a, res) }))));
+    }
+    kids.push(h('div', { class: 'group-title' }, 'Styring'),
+      h('div', { class: 'group' },
+        actionRow('Op til 40× på 8 sek.', () => slomo({ speed: 40, ramp: 8 }, res)),
+        actionRow('Tilbage til 1×', () => slomo({ speed: 1, ramp: 2 }, res)),
+        actionRow('Pause', () => slomo({ play: false }, res)),
+        actionRow('Tilbage til standardlyden', () => resetSong(res))));
+    const songInp = h('input', { placeholder: 'Sang', autocomplete: 'off', autocapitalize: 'off' });
+    kids.push(h('div', { class: 'group' }, h('label', { class: 'row field' }, h('span', { class: 'grow' }, 'Vælg sang'), songInp),
+      actionRow('Søg og brug sangen', () => pickSong(songInp.value, res))), res);
+    fill(box, kids);
+  }
+  async function slomo(cmd, res) { await sendPatch({ slomoCmd: { id: id8(), at: now(), ...cmd } }, res, 'Sendt til Hypnotisk lyd.'); }
+  async function resetSong(res) { await sendPatch({ music: null, slomoCmd: { id: id8(), at: now(), reset: true, speed: 1, ramp: 2 } }, res, 'Tilbage til standardlyden.'); }
+  async function pickAlt(a, res) {
+    const m = D.state.music || {};
+    await sendPatch({ music: { q: m.q || a.title, at: now(), src: 'dash', ok: true, id: a.id, title: a.title, artist: a.artist, art: a.art || '', alts: m.alts || [] } }, res, `Skiftet til ${a.title}.`);
+  }
+  async function pickSong(q, res) {
+    q = (q || '').trim();
+    if (!q) return;
+    await sendPatch({ music: { q, at: now(), src: 'dash' } }, res, `Søger «${q}» …`);
+  }
+
+  function openRelay() {
+    openSheet('Relæet', (body) => {
+      const hero = h('div', { class: 'hero' }, ico('hub', '#ff9f0a', 'big'), h('div', { class: 't' }, 'Relæet'), h('div', { class: 's', id: 'heroSub' }));
+      const info = h('div', { class: 'group' });
+      const res = h('div', { class: 'res' });
+      body.append(hero, info,
+        h('div', { class: 'group' }, actionRow('Ping relæet', () => ping(res)),
+          actionRow('Ryd testfelterne', () => sendPatch({ keysCmd: null, inject: null, dashPing: null, google: null, googleLive: null }, res, 'Testfelterne er ryddet.'))),
+        res, h('div', { class: 'foot' }, 'Ved genstart er rummene tomme, til apps sender igen.'));
+      return () => {
+        $('heroSub').textContent = D.relayOk ? 'Svarer' : D.relayOk === false ? 'Svarer ikke' : 'Forbinder…';
+        $('heroSub').className = 's' + (D.relayOk ? ' ok' : '');
+        const lis = ((D.room && D.room.listeners) || []).filter((l) => l.who !== 'dashboard');
+        fill(info, [
+          row({ title: 'Mit rum', val: S.room }),
+          row({ title: 'Svartid', val: D.relayOk ? `${D.latency} ms` : '–' }),
+          row({ title: 'Forbundet i rummet', val: String(lis.length) }),
+          row({ title: 'Startet', val: D.started ? ago(D.started) : '–' }),
+          row({ title: 'Rum i alt', val: String(D.rooms.length) }),
+          row({ title: 'Live-opdatering', val: D.sseOk ? 'Ja' : 'Nej', valCls: D.sseOk ? 'ok' : null }),
+        ]);
+      };
+    });
+    if (sheetLive) sheetLive();
+  }
+  async function ping(res) {
     const t0 = performance.now();
     try {
       const t = now();
@@ -564,33 +767,92 @@
       const ms = Math.round(performance.now() - t0);
       const back = r.state && r.state.dashPing && r.state.dashPing.at === t;
       await post(S.room, { dashPing: null });
-      $('rPing').className = 'res ok';
-      $('rPing').textContent = `Skrev og læste igen på ${ms} ms${back ? '' : ' (men værdien kom ikke tilbage)'}. ${D.room ? (D.room.listeners || []).length : 0} lytter i "${S.room}".`;
-    } catch (_) { $('rPing').className = 'res bad'; $('rPing').textContent = 'Relæet svarer ikke.'; }
+      result(res, back, back ? `Skrev og læste igen på ${ms} ms.` : `Svarede på ${ms} ms, men værdien kom ikke tilbage.`);
+    } catch (_) { result(res, false, 'Relæet svarer ikke.'); }
+  }
+
+  function openRoom(id) {
+    openSheet(id, (body) => {
+      const info = h('div', { class: 'group' });
+      const logG = h('div', { class: 'group' });
+      const isCur = id === S.room;
+      body.append(h('div', { class: 'hero' }, ico('hub', isCur ? '#ff9f0a' : '#48484a', 'big'), h('div', { class: 't' }, id), h('div', { class: 's' }, isCur ? 'Mit rum' : 'Andet rum')),
+        info, h('div', { class: 'group-title' }, 'Seneste'), logG,
+        h('div', { class: 'group' },
+          isCur ? null : actionRow('Brug som mit rum', () => { setRoom(id); closeSheet(); }),
+          actionRow('Ryd felterne', () => confirmSheet(`Alle felter i ${id} slettes. Enhederne forbliver forbundet.`, 'Ryd felterne', () => clearRoom(id)), true),
+          actionRow('Slet rummet', () => confirmSheet(`Rummet ${id} slettes helt.`, 'Slet rummet', () => { deleteRoom(id); closeSheet(); }), true)));
+      return () => {
+        const r = D.rooms.find((x) => x.id === id) || (isCur && D.room) || { listeners: [], seen: {}, fields: {}, log: [] };
+        const seen = Object.entries(r.seen || {}).filter(([w]) => w !== 'dashboard');
+        const lis = new Set((r.listeners || []).map((l) => l.who));
+        fill(info, [
+          row({ title: 'Felter', val: String(Object.keys(r.fields || r.state || {}).length) }),
+          ...seen.map(([w, sv]) => row({ icon: whoIcon(w), title: whoName(w), val: lis.has(w) ? 'Forbundet' : shortAgo(sv.at), valCls: lis.has(w) ? 'ok' : null })),
+        ].map((x) => { if (x.querySelector('.ico')) x.classList.add('has-ico'); return x; }));
+        const rows = (r.log || []).slice(-5).reverse().flatMap(logRows);
+        fill(logG, rows.length ? rows : [row({ title: 'Intet endnu' })]);
+      };
+    });
+    if (sheetLive) sheetLive();
   }
 
   // ---------- Bekræft ----------
-  let sheetYes = null;
-  function confirmSheet(text, yes) { $('sheetText').textContent = text; sheetYes = yes; $('sheet').hidden = false; }
+  let confirmYes = null;
+  function confirmSheet(text, yesLabel, yes) {
+    $('confirmText').textContent = text; $('confirmYes').textContent = yesLabel; confirmYes = yes; $('confirm').hidden = false;
+  }
+
+  // ---------- Show ----------
+  let wakeLock = null;
+  function renderShow(ch) {
+    if ($('show').hidden) return;
+    const bad = ch.filter((c) => !c.ok);
+    $('showCircle').className = 'show-circle ' + (bad.length ? 'bad' : 'ok');
+    $('showGlyph').innerHTML = svgMarkup(bad.length ? 'cross' : 'check');
+    $('showWord').textContent = bad.length ? 'Ikke klar' : 'Klar';
+    fill($('showReasons'), ch.map((c) => row({ icon: ico(c.ok ? 'check' : 'cross', c.ok ? '#30d158' : '#ff453a'), title: c.label, val: c.ok ? null : c.detail, valCls: 'bad' }))
+      .map((x) => { x.classList.add('has-ico'); return x; }));
+  }
+  async function openShow() {
+    $('show').hidden = false; render();
+    if (S.wake && navigator.wakeLock) { try { wakeLock = await navigator.wakeLock.request('screen'); } catch (_) {} }
+  }
+  function closeShow() { $('show').hidden = true; if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; } }
+
+  // ---------- Render ----------
+  function render() {
+    $('relayDot').className = 'dot ' + (D.relayOk ? 'ok' : D.relayOk === false ? 'bad' : '');
+    $('relayText').textContent = D.relayOk ? `Forbundet · rum ${S.room}` : D.relayOk === false ? 'Relæet svarer ikke' : 'Forbinder…';
+    const ch = checks();
+    renderShow(ch);
+    watchDropouts();
+    if (tab === 'map') renderOverview(ch);
+    if (tab === 'rooms') renderRooms();
+    if (tab === 'log') renderLog();
+    if (sheetLive && !$('sheet').hidden) sheetLive();
+  }
 
   // ---------- Indstillinger ----------
   function setRoom(r) {
     r = cleanRoom(r);
     if (r.length < 3 || r === S.room) return;
     S.room = r; save(); $('sRoom').value = r;
-    D.room = null; D.state = {};
+    D.room = null; D.state = {}; lastRev = -1;
     connectSSE(); schedulePoll(0);
+  }
+  function switchRow(label, obj, key, after) {
+    return h('label', { class: 'row' }, h('span', { class: 'grow' }, label),
+      h('input', { type: 'checkbox', class: 'sw', checked: obj[key], onchange: (e) => { obj[key] = e.target.checked; save(); if (after) after(); } }));
   }
   function buildSettings() {
     $('sRoom').value = S.room;
     $('sRoom').addEventListener('change', () => setRoom($('sRoom').value));
     $('sKbdMin').value = String(S.kbdMin);
     $('sKbdMin').addEventListener('change', () => { S.kbdMin = Number($('sKbdMin').value); save(); render(); });
-    fill($('sChecks'), Object.entries(CHECK_NAMES).map(([k, label]) => h('label', { class: 'item' }, h('div', { class: 'body' }, label),
-      h('input', { type: 'checkbox', checked: S.checks[k], onchange: (e) => { S.checks[k] = e.target.checked; save(); render(); } }))));
-    const AL = { relay: 'Relæet', watch: 'Uret', fg: 'Fake Google', peek: 'Peek', app: 'SecretKeys-app' };
-    fill($('sAlarms'), Object.entries(AL).map(([k, label]) => h('label', { class: 'item' }, h('div', { class: 'body' }, label),
-      h('input', { type: 'checkbox', checked: S.alarms[k], onchange: (e) => { S.alarms[k] = e.target.checked; save(); } }))));
+    fill($('sChecks'), Object.entries(CHECK_NAMES).map(([k, label]) => switchRow(label, S.checks, k, render)));
+    const AL = { relay: 'Relæet', watch: 'Uret', fg: 'Fake Google', peek: 'Peek', app: 'SecretKeys-app', slomo: 'Hypnotisk lyd' };
+    fill($('sAlarms'), Object.entries(AL).map(([k, label]) => switchRow(label, S.alarms, k)));
     for (const [id, key] of [['sSound', 'sound'], ['sVibe', 'vibe'], ['sDim', 'dim'], ['sWake', 'wake'], ['sRemember', 'remember']]) {
       $(id).checked = !!S[key];
       $(id).addEventListener('change', () => {
@@ -605,32 +867,34 @@
 
   // ---------- Start ----------
   let started = false;
+  function showTab(t) {
+    tab = t;
+    document.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x.dataset.tab === t));
+    document.querySelectorAll('.tab').forEach((sec) => { sec.hidden = sec.dataset.tab !== t; });
+    window.scrollTo(0, 0); render();
+  }
   function start() {
     if (started) return; started = true;
+    document.querySelectorAll('[data-icon]').forEach((e) => { e.innerHTML = svgMarkup(e.dataset.icon); });
     document.body.classList.toggle('dim', S.dim);
     buildSettings();
-    document.querySelectorAll('#tabs button').forEach((b) => b.addEventListener('click', () => {
-      tab = b.dataset.tab;
-      document.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x === b));
-      document.querySelectorAll('.tab').forEach((s) => { s.hidden = s.dataset.tab !== tab; });
-      window.scrollTo(0, 0); render();
-    }));
+    buildMap();
+    sheetDrag();
+    document.querySelectorAll('#tabs button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
     document.querySelectorAll('#logSeg button').forEach((b) => b.addEventListener('click', () => { logMode = b.dataset.v; renderLog(); }));
-    document.querySelectorAll('[data-t]').forEach((b) => b.addEventListener('click', () => send(b.dataset.t)));
-    $('tPing').onclick = ping;
-    $('roomPill').onclick = () => document.querySelector('#tabs button[data-tab="more"]').click();
-    $('showBtn').onclick = () => { unlockAudio(); openShow(); };
+    $('toLog').onclick = () => showTab('log');
+    $('sheetDone').onclick = closeSheet;
+    $('scrim').onclick = closeSheet;
     $('showClose').onclick = closeShow;
-    $('sheetNo').onclick = () => { $('sheet').hidden = true; };
-    $('sheetYes').onclick = () => { $('sheet').hidden = true; if (sheetYes) sheetYes(); };
-    $('histClear').onclick = () => confirmSheet('Ryd hele historikken på denne telefon?', () => { HIST = []; histKeys.clear(); localStorage.removeItem('dash.hist'); renderLog(); });
+    $('confirmNo').onclick = () => { $('confirm').hidden = true; };
+    $('confirmYes').onclick = () => { $('confirm').hidden = true; if (confirmYes) confirmYes(); };
+    $('histClear').onclick = () => confirmSheet('Hele historikken på denne telefon slettes.', 'Ryd historikken', () => { HIST = []; histKeys.clear(); localStorage.removeItem('dash.hist'); renderLog(); });
     $('histCopy').onclick = async () => {
       const txt = HIST.map((x) => `${dayClock(x.at)}\t${x.kind}\t${x.text}\t${x.who}`).join('\n');
-      try { await navigator.clipboard.writeText(txt); $('histCopy').textContent = 'Kopieret ✓'; } catch (_) { $('histCopy').textContent = 'Kunne ikke kopiere'; }
-      setTimeout(() => { $('histCopy').textContent = 'Kopiér'; }, 1500);
+      try { await navigator.clipboard.writeText(txt); $('histCopy').textContent = 'Kopieret'; } catch (_) { $('histCopy').textContent = 'Kunne ikke kopiere'; }
+      setTimeout(() => { $('histCopy').textContent = 'Kopiér historikken'; }, 1500);
     };
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { connectSSE(); schedulePoll(0); } });
-    setInterval(() => { if (D.room) ingestLog(D.room.log, S.room); }, 5000);
     setInterval(render, 1000);
     connectSSE(); schedulePoll(0);
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/dashboard/sw.js', { scope: '/dashboard/' }).catch(() => {});
